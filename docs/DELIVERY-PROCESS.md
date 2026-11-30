@@ -22,7 +22,7 @@ tests the **Release** configuration; Debug is never used in CI.
 
 ## PR gate (E85.1)
 
-`pr.yaml` runs on every pull request: secrets scan (gitleaks), protected-file guard ("Detect .NET Projects"),
+`pr.yaml` runs on every pull request: secrets scan (gitleaks), project detection ("Detect .NET Projects"),
 changelog-fragment check, ReSharper InspectCode, Stage 1 (Linux build + tests + coverage gate: 90 % on `src/`,
 100 % on `tests/`, `COVERAGE_FLOORS` per assembly, Domain at 100 %), Stage 2 (Windows), security scans
 (DevSkim, CodeQL). The architecture tests (`Wolfgang.Wms.UnitTests/Architecture`) run inside Stage 1 and 2, so a
@@ -45,10 +45,7 @@ Express LocalDB (`WMS_TEST_SQLSERVER` names the instance; `SqlServerTestDatabase
 test) while the Docker-only tests are skipped naming Chris-Wolfgang/wms#220 — every skip must name an open
 issue, which `scripts/Check-Skips.ps1` verifies from the TRX files (E13.1). Test assemblies are measured at
 100% line coverage. The migration-drift check is the Stage 1 step over `scripts/Check-Migrations.ps1`; the
-logging rules (docs/LOGGING.md) are the Stage 1 step over `scripts/Check-LogLevels.ps1`; the OpenAPI diff is
-the `openapi-diff` job. The compose smoke (`compose-smoke.yaml`: images built from the tree, the stack
-provisioned and migrated, `/health/ready` through Caddy, torn down) runs on `main` merges, weekly and on
-demand, opening an issue on failure (E13.3). Not yet wired: Playwright + axe (E82 UI stories).
+OpenAPI diff is the `openapi-diff` job. Not yet wired: Playwright + axe (E82 UI stories).
 
 ## Main gate (E85.2)
 

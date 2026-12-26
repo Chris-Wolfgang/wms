@@ -28,7 +28,10 @@ public sealed class DependencyPolicyTests
     [Fact]
     public void No_project_references_a_denied_package()
     {
+        Assert.Contains("Directory.Build.props", RepositoryFiles.SharedBuildFiles());
+
         var offending = RepositoryFiles.ProjectPaths()
+            .Concat(RepositoryFiles.SharedBuildFiles())
             .SelectMany(path => DeniedReferencesIn(RepositoryFiles.LoadProject(path)).Select(id => $"{path}: {id}"))
             .ToList();
 

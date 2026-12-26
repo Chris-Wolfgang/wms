@@ -66,6 +66,23 @@ internal static class RepositoryFiles
 
 
     /// <summary>
+    /// The files MSBuild adds to every project by itself (<c>Directory.Build.props</c> and its like): a reference in one
+    /// of them reaches projects whose own file does not name it, so every reference rule covers them too.
+    /// </summary>
+    public static IReadOnlyList<string> SharedBuildFiles()
+    {
+        return Directory
+            .EnumerateFiles(Root, "Directory.*", SearchOption.TopDirectoryOnly)
+            .Concat(SourceFolders.Where(folder => Directory.Exists(Path.Combine(Root, folder))).SelectMany(folder => Directory.EnumerateFiles(Path.Combine(Root, folder), "Directory.*", SearchOption.AllDirectories)))
+            .Where(p => p.EndsWith(".props", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))
+            .Select(p => Path.GetRelativePath(Root, p).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+
+
+    /// <summary>
     /// Loads a project file by repository-relative path.
     /// </summary>
     public static XDocument LoadProject(string relativeProjectPath)

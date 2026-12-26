@@ -11,7 +11,10 @@ namespace Wolfgang.Wms.UnitTests.Architecture;
 /// </summary>
 public sealed class DomainPurityTests
 {
-    private static readonly string[] AllowedReferencePrefixes =
+    /// <summary>
+    /// Whole assembly names: a prefix would also admit <c>System.Linq.Parallel</c> or <c>System.Linq.Expressions</c>.
+    /// </summary>
+    private static readonly string[] AllowedReferences =
     [
         "System.Runtime",
         "System.Collections",
@@ -49,6 +52,7 @@ public sealed class DomainPurityTests
         var found = NonAllowListedReferencesOf(typeof(DomainPurityTests).Assembly);
 
         Assert.Contains("xunit.core", found);
+        Assert.Contains("System.Linq.Expressions", found);   // starts with an allowed name, and is not allowed
     }
 
 
@@ -151,7 +155,7 @@ public sealed class DomainPurityTests
         return assembly
             .GetReferencedAssemblies()
             .Select(a => a.Name ?? string.Empty)
-            .Where(name => !AllowedReferencePrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))
+            .Where(name => !AllowedReferences.Contains(name, StringComparer.Ordinal)
                         && !(instrumented && InstrumentationReferences.Contains(name, StringComparer.Ordinal)))
             .Order(StringComparer.Ordinal)
             .ToList();

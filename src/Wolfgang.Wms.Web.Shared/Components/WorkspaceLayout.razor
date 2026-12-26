@@ -67,6 +67,14 @@
         _result = await Access.CheckAsync(Workspace, CancellationToken.None);
     }
 
+    // Runs on every navigation. Pages of one workspace share this layout instance, so without this the next page would
+    // still show the previous one's failure.
+    /// <inheritdoc/>
+    protected override void OnParametersSet()
+    {
+        _boundary?.Recover();
+    }
+
     // Every workspace takes tethered-scanner input here; the screen that registered with the cascading
     // ScanDispatcher handles it, and a scan no screen takes is reported instead of silently dropped (E82.4). A
     // screen whose handler throws is reported the same way: an exception leaving this handler would end the

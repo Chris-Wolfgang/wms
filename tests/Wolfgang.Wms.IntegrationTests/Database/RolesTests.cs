@@ -71,7 +71,38 @@ public sealed class RolesTests
         var custom = await AssertRoleManagementAsync(client, roles);
         await AssertStaleRoleVersionIsRefusedAsync(app.Services, custom);
         await AssertAssignmentsAsync(client, app, roles, custom);
+        await AssertOneAssignmentPerScopeAsync(app.Services);
         await AssertStartupSeedingMayRaceAsync(client, app.Services);
+    }
+
+
+
+    /// <summary>
+    /// One row per role and scope, the everywhere scope (no site) included: assigning in parallel leaves one row that a
+    /// later assignment still finds, and the database itself refuses a second one.
+    /// </summary>
+    private static async Task AssertOneAssignmentPerScopeAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
+        var user = new User { UserName = "assignee", UserNameNormalized = "ASSIGNEE", DisplayName = "assignee" };   // not the signed-in one: assigning ends its sessions
+        await context.Users.AddAsync(user);
+        await context.SaveChangesAsync();
+        var userId = user.Id;
+        var role = await context.Set<Role>().AsNoTracking().FirstAsync(r => !context.Set<UserRole>().Any(a => a.RoleId == r.Id));
+
+        foreach (var siteId in new long?[] { null, 3 })
+        {
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SeedAsync(services, async provider =>
+            {
+                await provider.GetRequiredService<IRoles>().AssignAsync(userId, role.Id, siteId, expiresAt: null, "me", CancellationToken.None);
+                return 1;
+            })));
+            Assert.Equal(1, await context.Set<UserRole>().CountAsync(a => a.UserId == userId && a.RoleId == role.Id && a.SiteId == siteId));
+        }
+
+        await context.Set<UserRole>().AddAsync(new UserRole { UserId = userId, RoleId = role.Id, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "me" });
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
     }
 
 

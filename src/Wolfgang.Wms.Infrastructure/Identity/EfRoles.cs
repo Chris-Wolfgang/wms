@@ -23,6 +23,12 @@ public sealed class EfRoles : IRoles
     /// <summary>The unique index on the built-in roles' key.</summary>
     private const string BuiltInKeyIndex = "ux_role_built_in_key";
 
+    /// <summary>The unique index on a user's role held everywhere.</summary>
+    private const string EverywhereIndex = "ux_user_role_user_id_role_id";
+
+    /// <summary>The unique index on a user's role held at a site.</summary>
+    private const string SiteIndex = "ux_user_role_user_id_role_id_site_id";
+
     private readonly WmsDbContext _context;
     private readonly PermissionCatalog _catalog;
     private readonly TimeProvider _timeProvider;
@@ -167,7 +173,8 @@ public sealed class EfRoles : IRoles
     public Task<RoleAssignmentInfo> AssignAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
-        return SaveRetry.RunAsync(_context, () => AssignOnceAsync(userId, roleId, siteId, expiresAt, updatedBy, cancellationToken));
+        // Two requests assigning the same role at the same scope: the second one replaces the first one's row.
+        return SaveRetry.RunAsync(_context, () => AssignOnceAsync(userId, roleId, siteId, expiresAt, updatedBy, cancellationToken), EverywhereIndex, SiteIndex);
     }
 
 
@@ -253,7 +260,7 @@ public sealed class EfRoles : IRoles
         ArgumentNullException.ThrowIfNull(catalog);
 
         // Every API instance runs this at startup: the loser of a race finds the winner's roles and assignments.
-        return SaveRetry.RunAsync(_context, () => EnsureBuiltInOnceAsync(catalog, cancellationToken), NameIndex, BuiltInKeyIndex, "ux_user_role_user_id_role_id");
+        return SaveRetry.RunAsync(_context, () => EnsureBuiltInOnceAsync(catalog, cancellationToken), NameIndex, BuiltInKeyIndex, EverywhereIndex);
     }
 
 

@@ -17,7 +17,7 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -129,6 +129,12 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                         .HasColumnType("nvarchar(1)")
                         .HasColumnName("operation");
 
+                    b.Property<int>("Ordinal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("ordinal");
+
                     b.Property<Guid>("TransactionId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("transaction_id");
@@ -150,6 +156,9 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
                     b.HasIndex("EntityType", "EntityKey")
                         .HasDatabaseName("ix_audit_header_entity_type_entity_key");
+
+                    b.HasIndex("TransactionId", "Ordinal")
+                        .HasDatabaseName("ix_audit_header_transaction_id_ordinal");
 
                     b.ToTable("audit_header", "core");
                 });

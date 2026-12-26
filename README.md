@@ -25,7 +25,7 @@ its landing page; the picking screens arrive with the picking module):
    ([docs/BOOTSTRAP.md](docs/BOOTSTRAP.md)); then open the console.
 
 The package meant for others to reference is `Wolfgang.Wms.Client`, the generated API client for devices and
-integrations, to be published on its own with each release once #983 merges (today the release workflow packs every project under `src/`). The server is not a package: today it is built from source (the Quick Start below), the worker
+integrations, published on its own with each release (it is the only project that is packed). The server is not a package: today it is built from source (the Quick Start below), the worker
 image and the Windows install arrive with E14/E15, and a downloadable bundle lands before v1.0 (#847).
 
 ---
@@ -78,17 +78,17 @@ before trusting a local run.
 
 ## ✨ Features
 
-What `main` implements today is the foundation; the picking module, the screens, licensing, identity and the
-settings that make it operational are in progress on the open pull-request stack.
+What `main` implements today is the foundation, with local sign-in, roles and settings in the API; the picking
+module, the screens, licensing and external identity providers are in progress on the open pull-request stack.
 
 | Area | On `main` today | Arrives with |
 |------|-----------------|--------------|
-| Modular monolith | One API and one database; business modules live inside the API and the worker and are never deployed on their own (the console talks to the API over HTTP and hosts none, ADR 0001); a module contract for endpoints and typed keys (ADR 0001), with the schema module as its only registration | the picking module, the first business module |
+| Modular monolith | One API and one database; business modules live inside the API and the worker and are never deployed on their own (the console talks to the API over HTTP and hosts none, ADR 0001); a module contract for endpoints and typed keys (ADR 0001), registered so far by the schema, settings, authentication and roles modules | the picking module, the first business module |
 | Console | A Blazor Server console with five workspace shells (Configure, Supervise, Resolve, Report, Insights) behind an access gate, and a scan listener that takes tethered-scanner input on every screen; access is a placeholder that opens the free-tier workspaces | license-backed and permission-backed access (E79, E11), the workspace screens |
 | Handheld | An Android (.NET MAUI) app with a landing page and a device-version policy hook that accepts every version | the picking screens and the server-published minimum version (E12) |
 | Two database engines | SQL Server 2022+ (Express included) and PostgreSQL 16+ from one model, with per-provider migrations and a conventions test that proves the schemas match | nothing further |
 | `wms-migrate` | The one way the schema is created, upgraded, scripted or rolled back; data-losing downgrades need confirmation; the API never migrates | a downloadable bundle (#847) |
-| API | Versioned root (`/api/v0`) with one endpoint, the schema status; the OpenAPI document committed and diffed on every PR; a generated Kiota client; the primitives every module endpoint will use: keyset paging, ETags and `If-Match` concurrency, idempotency keys, problem details with stable error codes | the module endpoints that consume them |
+| API | Versioned root (`/api/v0`) with the schema status, sign-in and session, roles and assignments, and settings with their inheritance (ETags and `If-Match` on their changes); the OpenAPI document committed and diffed on every PR; a generated Kiota client; problem details with stable error codes; and the primitives the business modules will use: keyset paging and idempotency keys | the business modules' endpoints |
 | Your identifiers | Domain rules for customer-supplied identifiers: mask and regex formats and GS1 structural validation | the intake endpoints and screens that apply them to labels |
 | Read models | The per-instance cache invalidated by row version and the ETag derived from the same version (ADR 0003) | the first read model and its endpoint |
 

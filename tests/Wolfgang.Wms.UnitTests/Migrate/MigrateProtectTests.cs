@@ -63,6 +63,23 @@ public sealed class MigrateProtectTests
 
 
 
+    [Theory]
+    [InlineData("SqlServer")]
+    [InlineData("PostgreSql")]
+    public async Task Script_needs_no_key_ring_for_an_encrypted_connection_string(string provider)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var exit = await MigrateProgram.RunAsync(["--script"], output, error, Configuration(("Wms:Database:Provider", provider), ("Wms:Database:ConnectionString", "enc:v1:abc")), CancellationToken.None);
+
+        Assert.Equal(string.Empty, error.ToString());
+        Assert.Equal(MigrateProgram.ExitOk, exit);
+        Assert.Contains("user_role", output.ToString(), StringComparison.Ordinal);
+    }
+
+
+
     [Fact]
     public void Flags_parse_and_cannot_be_combined_with_the_other_modes()
     {

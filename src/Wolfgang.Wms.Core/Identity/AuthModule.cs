@@ -165,30 +165,38 @@ public static class AuthModule
 
 
 
+    /// <summary>
+    /// None of these answers is compressed: each may carry something secret next to text the caller chose (BREACH).
+    /// </summary>
     private static void MapEndpoints(IEndpointRouteBuilder app)
     {
         app.MapPost(LoginRoute, LoginAsync)
             .AllowAnonymous()   // the way in
             .RequireRateLimiting(LoginRateLimit)
+            .DisableResponseCompression()
             .WithName("LocalLogin")
             .WithSummary("Signs in a local account and sets the session cookie; 401 wrong credentials, 423 locked, 403 disabled.")
             .Produces(StatusCodes.Status200OK);
         app.MapPost(LogoutRoute, () => TypedResults.SignOut(authenticationSchemes: [CookieAuthenticationDefaults.AuthenticationScheme]))
             .AllowAnonymous()   // ending a session never needs one
+            .DisableResponseCompression()
             .WithName("Logout")
             .WithSummary("Ends the session.");
         app.MapGet(MeRoute, (HttpContext http) => TypedResults.Ok(Session(http)))
             .RequireAuthorization()
+            .DisableResponseCompression()
             .WithName("GetSession")
             .WithSummary("Who is signed in.");
         app.MapPost(PasswordRoute, ChangePasswordAsync)
             .RequireAuthorization()
             .RequireRateLimiting(LoginRateLimit)   // it checks a password, like sign-in
+            .DisableResponseCompression()
             .WithName("ChangeLocalPassword")
             .WithSummary("Replaces the signed-in local user's password; clears the must-change flag and refreshes the cookie; 423 locked.")
             .Produces(StatusCodes.Status200OK);
         app.MapGet(PermissionsRoute, (PermissionCatalog catalog) => TypedResults.Ok(catalog.All))
             .RequireAuthorization()
+            .DisableResponseCompression()
             .WithName("GetPermissionCatalog")
             .WithSummary("Every permission the host knows, with its module (E10.1).");
         Providers.AuthProviderEndpoints.Map(app);   // E11.0

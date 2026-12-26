@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Wolfgang.Wms.Core.Http;
 using Wolfgang.Wms.Core.Identity;
 
 namespace Wolfgang.Wms.IntegrationTests.Api;
@@ -59,6 +60,43 @@ public sealed class AuthEndpointsTests : IClassFixture<WebApplicationFactory<Pro
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(["ChangeLocalPassword", "LocalLogin"], limited);
+    }
+
+
+
+    [Theory]
+    [InlineData("/api/v0/auth/me")]
+    [InlineData("/api/v0/auth/providers")]
+    [InlineData("/api/v0/auth/permissions")]
+    public async Task Authentication_answers_are_never_compressed(string path)
+    {
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Accept-Encoding", "br, gzip");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Empty(response.Content.Headers.ContentEncoding);
+    }
+
+
+
+    [Fact]
+    public void Every_authentication_endpoint_opts_out_of_compression()
+    {
+        // The role endpoints share the prefix but belong to the roles module: they answer with names and permissions, no secrets.
+        var authentication = _factory.Services.GetServices<EndpointDataSource>()
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText is { } route
+                && route.Contains("/auth/", StringComparison.Ordinal)
+                && !route.Contains("role", StringComparison.Ordinal)
+                && !route.Contains("assignments", StringComparison.Ordinal))
+            .Distinct()
+            .ToList();
+
+        Assert.True(authentication.Count >= 8, "the authentication endpoints were found");
+        Assert.All(authentication, endpoint => Assert.NotNull(endpoint.Metadata.GetMetadata<DisableResponseCompressionMetadata>()));
     }
 
 

@@ -49,7 +49,7 @@
 [CmdletBinding()]
 param(
     [Parameter()]
-    [string]$Repository = "{{GITHUB_OWNER}}/{{REPO_NAME}}",
+    [string]$Repository = "",
     
     [Parameter()]
     [switch]$EnablePages,
@@ -211,19 +211,14 @@ try {
 }
 
 # Determine repository
-if ($Repository -eq "{{GITHUB_OWNER}}/{{REPO_NAME}}" -or -not $Repository) {
-    # Placeholders not replaced or no repository specified - auto-detect
+if (-not $Repository) {
     Write-Info "Detecting current repository..."
     try {
         $repoInfo = gh repo view --json nameWithOwner | ConvertFrom-Json
         $Repository = $repoInfo.nameWithOwner
         Write-Success "Using repository: $Repository"
     } catch {
-        if ($Repository -eq "{{GITHUB_OWNER}}/{{REPO_NAME}}") {
-            Write-Error-Custom "Could not detect repository. Please run the setup script (pwsh ./scripts/setup.ps1) first to replace placeholders, or specify -Repository parameter."
-        } else {
-            Write-Error-Custom "Could not detect repository. Please run from within a git repository or specify -Repository parameter."
-        }
+        Write-Error-Custom "Could not detect repository. Please run from within a git repository or specify -Repository parameter."
         exit 1
     }
 } else {

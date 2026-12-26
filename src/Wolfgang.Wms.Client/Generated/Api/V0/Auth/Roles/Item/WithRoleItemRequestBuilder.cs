@@ -44,6 +44,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
         /// </summary>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task DeleteAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -54,7 +55,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
         {
 #endif
             var requestInfo = ToDeleteRequestInformation(requestConfiguration);
-            await RequestAdapter.SendNoContentAsync(requestInfo, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            await RequestAdapter.SendNoContentAsync(requestInfo, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// One role; the ETag is the row&apos;s version.
@@ -62,6 +67,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
         /// <returns>A <see cref="global::Wolfgang.Wms.Client.Generated.Models.RoleInfo"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo?> GetAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -72,7 +78,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
         {
 #endif
             var requestInfo = ToGetRequestInformation(requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Replaces a role&apos;s name, description and permissions; If-Match required; built-in roles are read-only.
@@ -81,6 +91,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
         /// <param name="body">Body of `POST /auth/roles` and `PUT /auth/roles/{id}` (E10.2).</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo?> PutAsync(global::Wolfgang.Wms.Client.Generated.Models.RoleDraft body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -92,7 +103,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
 #endif
             if(ReferenceEquals(body, null)) throw new ArgumentNullException(nameof(body));
             var requestInfo = ToPutRequestInformation(body, requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Deletes a role and its assignments; built-in roles cannot be deleted.
@@ -110,6 +125,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item
 #endif
             var requestInfo = new RequestInformation(Method.DELETE, UrlTemplate, PathParameters);
             requestInfo.Configure(requestConfiguration);
+            requestInfo.Headers.TryAdd("Accept", "application/problem+json");
             return requestInfo;
         }
         /// <summary>

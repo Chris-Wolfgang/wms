@@ -110,6 +110,57 @@ public sealed class OpenApiDocumentTests : IClassFixture<WebApplicationFactory<P
 
 
     [Fact]
+    public async Task Every_operation_declares_the_problem_it_answers_when_it_fails()
+    {
+        using var client = _factory.CreateClient();
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync(new Uri("/openapi/v0.json", UriKind.Relative)));
+        var operations = Operations(document).ToList();
+
+        Assert.NotEmpty(operations);
+        Assert.All
+        (
+            operations,
+            operation => Assert.Equal
+            (
+                "#/components/schemas/ApiProblem",
+                operation.GetProperty("responses").GetProperty("default").GetProperty("content").GetProperty("application/problem+json").GetProperty("schema").GetProperty("$ref").GetString()
+            )
+        );
+    }
+
+
+
+    [Fact]
+    public async Task Writes_that_check_a_version_declare_If_Match()
+    {
+        using var client = _factory.CreateClient();
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync(new Uri("/openapi/v0.json", UriKind.Relative)));
+        var declared = Operations(document)
+            .Where(operation => operation.TryGetProperty("parameters", out _))
+            .SelectMany(operation => operation.GetProperty("parameters").EnumerateArray(), (operation, parameter) => (Operation: operation.GetProperty("operationId").GetString(), Parameter: parameter))
+            .Where(item => string.Equals(item.Parameter.GetProperty("name").GetString(), "If-Match", StringComparison.Ordinal))
+            .ToDictionary(item => item.Operation!, item => item.Parameter.TryGetProperty("required", out var required) && required.GetBoolean(), StringComparer.Ordinal);
+
+        Assert.Equal(["ResetSetting", "SetSetting", "UpdateRole"], declared.Keys.Order(StringComparer.Ordinal));
+        Assert.True(declared["UpdateRole"]);
+        Assert.False(declared["SetSetting"]);   // the first write at a scope has no row to name
+    }
+
+
+
+    private static IEnumerable<JsonElement> Operations(JsonDocument document)
+    {
+        return document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject())
+            .Where(member => member.Value.ValueKind == JsonValueKind.Object && member.Value.TryGetProperty("responses", out _))
+            .Select(member => member.Value);
+    }
+
+
+
+    [Fact]
     public async Task Committed_document_matches_the_served_document()
     {
         using var client = _factory.CreateClient();

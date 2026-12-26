@@ -129,6 +129,7 @@ public static class SettingsModule
             })
             .RequirePermission(SettingsPermissions.Write)
             .WithName("SetSetting")
+            .ChecksIfMatch(required: false)
             .WithSummary("Configures a setting at a scope: a value, or a cascade mode (per_site, per_zone, per_sku); both null resets. If-Match required when a row exists.")
             .Produces<SettingValue>();
         app.MapDelete(ValueRoute, async (HttpContext http, string scopeType, long scopeId, string key, ISettings settings, CancellationToken cancellationToken) =>
@@ -140,6 +141,7 @@ public static class SettingsModule
             })
             .RequirePermission(SettingsPermissions.Write)
             .WithName("ResetSetting")
+            .ChecksIfMatch(required: false)
             .WithSummary("Removes the configured value at a scope so it inherits again; If-Match required when a row exists.")
             .Produces<SettingValue>();
     }

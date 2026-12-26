@@ -4,6 +4,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Wolfgang.Wms.Core.Identity;
 
 namespace Wolfgang.Wms.IntegrationTests.Api;
 
@@ -40,6 +44,21 @@ public sealed class AuthEndpointsTests : IClassFixture<WebApplicationFactory<Pro
         Assert.Equal("auth.not_signed_in", await CodeAsync(me));
         Assert.Equal(HttpStatusCode.Unauthorized, password.StatusCode);
         Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+    }
+
+
+
+    [Fact]
+    public void Both_endpoints_that_check_a_password_share_the_sign_in_rate_limit()
+    {
+        var limited = _factory.Services.GetServices<EndpointDataSource>()
+            .SelectMany(source => source.Endpoints)
+            .Where(endpoint => string.Equals(endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName, AuthModule.LoginRateLimit, StringComparison.Ordinal))
+            .Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(["ChangeLocalPassword", "LocalLogin"], limited);
     }
 
 

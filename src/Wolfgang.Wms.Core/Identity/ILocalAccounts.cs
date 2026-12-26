@@ -18,9 +18,11 @@ public interface ILocalAccounts
 
 
     /// <summary>
-    /// Replaces a user's password after checking the current one and the policy; clears the must-change flag.
+    /// Replaces a user's password after checking the current one and the policy; clears the must-change flag. A wrong
+    /// current password counts towards the lockout exactly like a wrong password at sign-in, and a locked account is
+    /// refused without checking it, so a live session is no way to guess the password.
     /// </summary>
-    Task<PasswordChangeOutcome> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken);
+    Task<PasswordChangeResult> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken);
 
 
 

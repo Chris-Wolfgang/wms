@@ -17,7 +17,7 @@ public sealed class NoLocalAccounts : ILocalAccounts
 
 
     /// <inheritdoc/>
-    public Task<PasswordChangeOutcome> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
+    public Task<PasswordChangeResult> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
     {
         throw Unavailable();
     }

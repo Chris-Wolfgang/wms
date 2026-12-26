@@ -66,6 +66,7 @@ public sealed class LocalAccountsTests
             using var client = first.GetTestClient();
             var cookie = await AssertFirstSignInAndGateAsync(client);
             await AssertPasswordChangeAsync(client, cookie);
+            await AssertWrongCurrentPasswordsLockTheAccountAsync(first.Services);
             await AssertLockoutAsync(client);
             await AssertAuditAsync(first.Services);
             using var health = first.Services.CreateScope();
@@ -130,6 +131,34 @@ public sealed class LocalAccountsTests
         Assert.Equal(HttpStatusCode.OK, newPassword.StatusCode);
         Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
         Assert.Contains(logout.Headers.GetValues("Set-Cookie"), c => c.StartsWith("wms.session=", StringComparison.Ordinal) && c.Contains("expires=", StringComparison.OrdinalIgnoreCase));
+    }
+
+
+
+    /// <summary>
+    /// A wrong current password counts like a wrong sign-in, so a live session cannot be used to guess it; a locked
+    /// account is refused even with the right one.
+    /// </summary>
+    private static async Task AssertWrongCurrentPasswordsLockTheAccountAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<ILocalAccounts>();
+        var context = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
+        var user = await context.Users.SingleAsync();
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            Assert.Equal(new PasswordChangeResult(PasswordChangeOutcome.CurrentPasswordWrong), await accounts.ChangePasswordAsync(user.Id, "nope", "another-long-password", CancellationToken.None));
+        }
+
+        var locked = await accounts.ChangePasswordAsync(user.Id, "nope", "another-long-password", CancellationToken.None);
+        var refused = await accounts.ChangePasswordAsync(user.Id, "a-long-enough-password", "another-long-password", CancellationToken.None);
+        Assert.Equal(PasswordChangeOutcome.LockedOut, locked.Outcome);
+        Assert.NotNull(locked.LockedUntil);
+        Assert.Equal(PasswordChangeOutcome.LockedOut, refused.Outcome);
+
+        user.LockedUntil = null;   // saved through the application, so the row stays signed
+        await context.SaveChangesAsync();
     }
 
 

@@ -126,7 +126,7 @@ public sealed class IntegrityTests
                 await accounts.ServiceProvider.GetRequiredService<ISessionRevocations>().RevokeSessionsAsync(bob, CancellationToken.None);   // must not re-sign the failed row (checked below)
                 var store = accounts.ServiceProvider.GetRequiredService<ILocalAccounts>();
                 Assert.Null(await store.FindAsync(bob, CancellationToken.None));   // the tampered admin flag is never returned
-                Assert.Equal(PasswordChangeOutcome.IntegrityFailure, await store.ChangePasswordAsync(bob, Password, Password + "-x", CancellationToken.None));   // and never re-signed
+                Assert.Equal(new PasswordChangeResult(PasswordChangeOutcome.IntegrityFailure), await store.ChangePasswordAsync(bob, Password, Password + "-x", CancellationToken.None));   // and never re-signed
             }
 
             using var login = await client.PostAsync(new Uri("/api/v0/auth/local/login", UriKind.Relative), Body(new LocalLoginRequest("bob", Password)));

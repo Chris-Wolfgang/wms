@@ -51,12 +51,14 @@ The guard fails closed: if the file list cannot be read, comes back empty, or is
 - `.github/requirements/*` — the hash-pinned Python dependencies CI installs and then executes; the hashes live in the same file, so they are no defence against a PR editing it
 - `.gitleaks.toml`, `.gitleaksignore` — secrets-scan rules, allowlist and ignored fingerprints
 - `scripts/changelog.ps1`, `scripts/tfm-parity.ps1`, `scripts/build-pr.ps1`, `scripts/third-party-notices.ps1`, `scripts/Check-Migrations.ps1` — the CI scripts `pr.yaml` and `license-audit.yaml` run from the PR's tree (`Check-Migrations.ps1` is the EF migrations check Stage 1 runs)
+- `docs/api/frozen.txt` — the API versions whose contract the OpenAPI diff protects; the diff reads the base branch's copy
+- `global.json` — the SDK every build uses
 
 Every name is matched case-insensitively (Windows and ReSharper resolve `foo.dotsettings` and `foo.DotSettings` to the same file, and a rename to `directory.build.props` is still the file MSBuild imports). Renames count for both the old and the new name; deletions count.
 
 **Why the mixed-PR rule still exists.** Under `pull_request` a mixed PR *is* fully validated — the PR's config applies to the PR's code — so the old "validated against stale config" argument is gone. The rule stays for reviewability: a weakened `.editorconfig` hidden among forty code files is exactly the change that must not slip through, and forcing it into a PR of its own makes it the only thing the reviewer looks at.
 
-`Protected Files Guard` is a **required status check** in this repository's `main` ruleset (confirmed 2026-11-16). `scripts/Setup-BranchRuleset.ps1` lists it with the others, so a re-created ruleset (`scripts/Fix-BranchRuleset.ps1`) requires it too. Dependabot PRs are exempt (the job is skipped for them): its bumps to `Directory.Build.props` are legitimate and its identity is GitHub-controlled.
+`Protected Files Guard` is a **required status check** in this repository's `main` ruleset (confirmed 2026-11-16). `scripts/Setup-BranchRuleset.ps1` lists it with the others, so a re-created ruleset (`scripts/Fix-BranchRuleset.ps1`) requires it too. A Dependabot PR passes as long as every commit in it is Dependabot's own (written by it, committed and signed by GitHub): its bumps to `Directory.Build.props` are legitimate. One commit from anybody else, and the PR is classified like any other.
 
 **This repository is public, so it needs an Actions event policy for the guard.** GitHub's default Actions policy blocks `pull_request_target` in public repositories (enforced from 2026-12-02). A blocked run is a `startup_failure` with no jobs: the required check never reports, the PR is stuck, and the run cannot be re-run. Create a repository-level policy that allows the event for `.github/workflows/protected-files.yaml` only — never an unscoped one, which would block every other event. It is a repository setting and is created once.
 

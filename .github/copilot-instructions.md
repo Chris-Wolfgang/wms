@@ -11,12 +11,11 @@ This is **Wolfgang.Wms**, a warehouse management system: an installed server wit
 ## Build and Validation Instructions
 
 ### Prerequisites
-- .NET SDK — the current release (10.0); CI installs 3.1 through 10.0 for the multi-target matrix
+- .NET SDK — the current release (10.0; `global.json` names the version)
 - PowerShell 7 (`pwsh`) — every script under `scripts/`
 - A bash on PATH for the pre-commit hook (`.githooks/pre-commit`; Git for Windows ships one) plus the optional gitleaks CLI (`git config core.hooksPath .githooks`)
 
-### Build Process (For Repositories Created from This Template)
-**IMPORTANT**: This template has no buildable projects. These commands apply to repositories created FROM this template.
+### Build Process
 
 1. **Restore and build** (Release is what CI builds; analyzer warnings are errors there):
    ```powershell
@@ -51,7 +50,7 @@ This is **Wolfgang.Wms**, a warehouse management system: an installed server wit
 ### Standard Directory Structure
 ```
 root/
-├── MySolution.slnx             # Solution file (setup.ps1 can create it)
+├── Wolfgang.Wms.slnx           # Solution file
 ├── src/                        # Library / application projects
 ├── tests/                      # Test projects (*.Tests.Unit, *.Tests.Integration)
 ├── benchmarks/                 # Performance benchmarks (optional)
@@ -70,11 +69,11 @@ root/
 - **`BannedSymbols.txt`**: Async-first enforcement (blocking waits, sync I/O, `Parallel.*`, obsolete APIs).
 - **`coverlet.runsettings`**: coverage collection, test assemblies instrumented too.
 - **`.gitleaks.toml`**: gitleaks allowlist (extends the default rules).
-- **`REPO-INSTRUCTIONS.md`** / **`TEMPLATE-PLACEHOLDERS.md`**: template setup instructions and placeholder reference.
+- **`REPO-INSTRUCTIONS.md`** / **`TEMPLATE-PLACEHOLDERS.md`**: how the repository was set up from its template, and the placeholder reference.
 - **`CONTRIBUTING.md`**, **`SECURITY.md`**, **`CODE_OF_CONDUCT.md`**: contribution guidelines, reporting channel + response timelines, Contributor Covenant.
 
 ### GitHub Integration
-- **Workflows** (`.github/workflows/`): `pr.yaml` (the gated PR pipeline), `release.yaml` (release → NuGet trusted publishing + attestation + docs), `docfx.yaml` (versioned docs deploy, called by release), `codeql.yaml`, `actions-audit.yaml` (actionlint + zizmor), `scorecard.yaml`, `semgrep.yaml`, `license-audit.yaml`, `sbom.yaml`, `sourcelink.yaml`, `security-alerts.yml` (nightly alert → issue triage), `stryker.yaml`, `benchmarks.yaml`, `build-all-versions.yaml`.
+- **Workflows** (`.github/workflows/`): `pr.yaml` (the gated PR pipeline), `release.yaml` (release → NuGet trusted publishing + attestation + docs), `docfx.yaml` (versioned docs deploy, called by release), `codeql.yaml`, `actions-audit.yaml` (actionlint + zizmor), `scorecard.yaml`, `semgrep.yaml`, `license-audit.yaml`, `sbom.yaml`, `sourcelink.yaml`, `security-alerts.yml` (nightly alert → issue triage), `stryker.yaml`, `benchmarks.yaml`, `build-all-versions.yaml`, `protected-files.yaml` (the Protected Files Guard), `docs-check.yaml` and `hygiene.yaml` (scheduled checks).
 - **Issue templates** (all YAML forms): bug report, feature request, maintenance task.
 - **PR template**: structured checklist.
 - **CODEOWNERS**: default owner `@Chris-Wolfgang`, update as needed.
@@ -120,14 +119,14 @@ Branch protection rules are configured by running the local PowerShell script `s
 ## Key Files and Locations
 
 ### Root Directory Files
-- `README.md` - Template description (replaced by `README-TEMPLATE.md` during setup)
-- `LICENSE` - Chosen at setup (MIT, Apache-2.0, MPL-2.0, or custom/TBD)
-- `REPO-INSTRUCTIONS.md` - Template setup instructions (delete after setup)
+- `README.md` - What the product is, and how to build and run it
+- `LICENSE` - The license
+- `REPO-INSTRUCTIONS.md` - Setup and maintenance of the repository itself
 - `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `coverlet.runsettings` - see above
 - `.gitignore` - .NET-specific gitignore; `.gitattributes` - LF for every text file
 
 ### GitHub Directory (`.github/`)
-- `workflows/` - the 14 workflows listed above
+- `workflows/` - the workflows listed above
 - `ISSUE_TEMPLATE/` - bug report, feature request, maintenance task (YAML forms)
 - `pull_request_template.md` - PR template with checklists
 - `CODEOWNERS` - Code ownership rules
@@ -135,7 +134,7 @@ Branch protection rules are configured by running the local PowerShell script `s
 - `license-audit/` - allowed licenses, URL mappings, ignored packages
 - `requirements/` - hash-pinned zizmor / semgrep
 
-### Project Directories (Currently Empty in Template)
+### Project Directories
 - `src/` - Library / application source code
 - `tests/` - Unit and integration tests
 - `benchmarks/` - Performance benchmarks

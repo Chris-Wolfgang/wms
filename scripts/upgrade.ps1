@@ -53,8 +53,8 @@
     pwsh ./scripts/upgrade.ps1 -Apply
     Applies the safe files and stamps the new template commit; commit the result as a PR.
 .NOTES
-    Requires gh (authenticated) and git. Run from the repository root. Remember that workflow and
-    Directory.Build.props changes trip the protected-file guard in pr.yaml and need the admin bypass.
+    Requires gh (authenticated) and git. Run from the repository root. Put the workflow and
+    Directory.Build.props changes in a PR of their own: the guard in protected-files.yaml fails a mixed one.
 #>
 [CmdletBinding()]
 param

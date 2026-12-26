@@ -59,8 +59,9 @@ unreachable, naming the migrations.
 |-----|--------|-------|
 | `Wms:DataProtection:KeyRingPath` | directory | Where the Data Protection key ring lives when a directory is wanted (single-node installs, and required for an encrypted connection string). Created on first run with access for the running user only; back it up and mount it into containers. **Without it the ring is stored in the database** (`wms.data_protection_key`, E8.6), the default, so several instances share one ring with no shared volume. |
 
-**Encrypted connection string (E8.2).** `wms-migrate --protect --connection-string "<plain>" --key-ring <path>`
-prints the string as `enc:v1:…`; put that in `appsettings.json` or the environment variable instead of the
+**Encrypted connection string (E8.2).** `wms-migrate --protect --key-ring <path>`, run with the
+plain string in the environment variable `Wms__Database__ConnectionString`, prints it as `enc:v1:…` (the
+`--connection-string` flag does the same, but leaves the password in the shell history and the process list); put that in `appsettings.json` or the environment variable instead of the
 plain text. The hosts and the tool decrypt it with the ring at `KeyRingPath`; a plain string still works
 (development). An encrypted connection string needs the **file** ring: the database cannot be opened before
 the string is decrypted, so startup fails with a clear message when `KeyRingPath` is missing or the ring does

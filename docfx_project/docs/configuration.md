@@ -47,10 +47,12 @@ Examples:
 |-----|--------|-------|
 | `Wms:DataProtection:KeyRingPath` | A folder | Where the server keeps its encryption key ring. It is created on first run, readable only by the account the server runs as; back it up, and give every server that shares an encrypted connection string the same folder (for containers, a mounted volume). |
 
-To keep the database password out of plain text, encrypt the connection string once:
+To keep the database password out of plain text, encrypt the connection string once. Put the plain string in the
+`Wms__Database__ConnectionString` environment variable, not on the command line, where the shell history and the
+process list would keep the password, and run:
 
 ```
-wms-migrate --protect --connection-string "<plain connection string>" --key-ring <folder>
+wms-migrate --protect --key-ring <folder>
 ```
 
 It prints the string as `enc:v1:…`; put that in `Wms:Database:ConnectionString` (or the

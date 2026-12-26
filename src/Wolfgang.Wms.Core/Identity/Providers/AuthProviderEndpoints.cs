@@ -76,12 +76,16 @@ public static class AuthProviderEndpoints
 
     /// <summary>
     /// True for a path on this site only: it starts with one '/' that is not followed by another '/' or by '\\'.
-    /// Browsers treat <c>//host</c> and <c>/\host</c> alike as another origin, so both are refused, as ASP.NET's
-    /// own local-URL check does.
+    /// Browsers treat <c>//host</c> and <c>/\host</c> alike as another origin, and drop tabs and line breaks before
+    /// reading a URL (<c>/&#9;/host</c> becomes <c>//host</c>), so all of them are refused, as ASP.NET's own local-URL
+    /// check does.
     /// </summary>
     internal static bool IsLocalReturnUrl([NotNullWhen(true)] string? returnUrl)
     {
-        return returnUrl is { Length: > 0 } && returnUrl[0] == '/' && (returnUrl.Length == 1 || (returnUrl[1] != '/' && returnUrl[1] != '\\'));
+        return returnUrl is { Length: > 0 }
+            && returnUrl[0] == '/'
+            && (returnUrl.Length == 1 || (returnUrl[1] != '/' && returnUrl[1] != '\\'))
+            && !returnUrl.Any(char.IsControl);
     }
 
 

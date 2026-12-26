@@ -55,6 +55,7 @@ Ensure the following settings are enabled:
   - "Security Scan (CodeQL) (csharp)"
   - "Secrets Scan (gitleaks)"
   - "Changelog Fragment Check"
+  - "Protected Files Guard"
 - ✅ **Require conversation resolution before merging**
 - ✅ **Block force pushes** and **Restrict deletions**
 - ⬜ **Require linear history** — optional. `Setup-BranchRuleset.ps1 -RequireLinearHistory` adds it (and limits merges to squash/rebase); stacked PRs then use `scripts/restack.ps1` after each merge, see [STACKED-PRS.md](STACKED-PRS.md). It is being trialled per repo, not fleet-wide.

@@ -66,7 +66,8 @@ the script).
    - Require status checks to pass - add the contexts listed in
      [scripts/Setup-BranchRuleset.ps1](scripts/Setup-BranchRuleset.ps1)
      (Stage 1 Linux and Stage 2 Windows, Detect .NET Projects, Secrets Scan
-     (gitleaks), Security Scan (DevSkim), Security Scan (CodeQL) (csharp))
+     (gitleaks), Security Scan (DevSkim), Security Scan (CodeQL) (csharp),
+     Changelog Fragment Check, Protected Files Guard)
    - Require code scanning results from CodeQL, errors threshold
 7. Save the ruleset.
 

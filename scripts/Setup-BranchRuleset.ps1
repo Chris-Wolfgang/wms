@@ -210,7 +210,8 @@ $rulesetConfig = @{
             type = "required_status_checks"
             parameters = @{
                 strict_required_status_checks_policy = $true
-                # IMPORTANT: Workflows providing these required checks (specifically .github/workflows/pr.yaml)
+                # IMPORTANT: Workflows providing these required checks (.github/workflows/pr.yaml, codeql.yaml
+                # and protected-files.yaml)
                 # must NOT have path filters (paths/paths-ignore). If a workflow is path-filtered
                 # and doesn't run for a PR, GitHub will treat the required check as missing and
                 # block the merge. All required status checks must run on every PR.
@@ -221,7 +222,8 @@ $rulesetConfig = @{
                     @{ context = "Security Scan (DevSkim)" },
                     @{ context = "Security Scan (CodeQL) (csharp)" },
                     @{ context = "Secrets Scan (gitleaks)" },
-                    @{ context = "Changelog Fragment Check" }
+                    @{ context = "Changelog Fragment Check" },
+                    @{ context = "Protected Files Guard" }
                 )
             }
         },

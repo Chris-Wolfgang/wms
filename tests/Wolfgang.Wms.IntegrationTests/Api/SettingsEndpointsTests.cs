@@ -90,6 +90,19 @@ public sealed class SettingsEndpointsTests : IClassFixture<WebApplicationFactory
 
 
 
+    [Fact]
+    public async Task A_value_sent_with_a_mode_that_delegates_it_is_refused()
+    {
+        using var client = _host.CreateClient();
+
+        using var refused = await client.SendAsync(TestAuth.As(HttpMethod.Put, "/api/v0/settings/organization/0/sample.max_totes", "settings.read@organization,settings.write@organization", Json("{\"mode\":\"per_site\",\"value\":\"5\"}")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("settings.invalid_value", await CodeAsync(refused));
+    }
+
+
+
     private static StringContent Json(string body)
     {
         return new StringContent(body, Encoding.UTF8, "application/json");

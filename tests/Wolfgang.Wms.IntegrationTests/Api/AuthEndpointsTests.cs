@@ -82,6 +82,29 @@ public sealed class AuthEndpointsTests : IClassFixture<WebApplicationFactory<Pro
 
 
     [Fact]
+    public async Task Too_many_sign_in_attempts_answer_a_coded_429_that_says_when_to_retry()
+    {
+        using var host = _factory.WithWebHostBuilder(_ => { });   // a host of its own, so the used-up limit reaches no other test
+        using var client = host.CreateClient();
+
+        HttpResponseMessage? last = null;
+        for (var attempt = 0; attempt <= AuthModule.LoginAttemptsPerMinute; attempt++)
+        {
+            last?.Dispose();
+            last = await client.PostAsync(new Uri("/api/v0/auth/local/login", UriKind.Relative), Json("""{ "userName": "admin", "password": "x" }"""));
+        }
+
+        using (last)
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+            Assert.Equal("auth.too_many_attempts", await CodeAsync(last));
+            Assert.InRange(last.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 60);
+        }
+    }
+
+
+
+    [Fact]
     public void Every_authentication_endpoint_opts_out_of_compression()
     {
         // The role endpoints share the prefix but belong to the roles module: they answer with names and permissions, no secrets.

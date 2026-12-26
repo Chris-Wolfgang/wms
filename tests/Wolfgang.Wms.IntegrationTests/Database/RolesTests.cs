@@ -84,6 +84,8 @@ public sealed class RolesTests
         var role = (await created.Content.ReadFromJsonAsync<RoleInfo>(Json))!;
         var path = new Uri($"/api/v0/auth/roles/{role.Id}", UriKind.Relative);
 
+        Assert.Equal(path.OriginalString, created.Headers.Location?.AbsolutePath);
+
         using var full = await client.GetAsync(path);
         using var conditional = new HttpRequestMessage(HttpMethod.Get, path);
         conditional.Headers.TryAddWithoutValidation("If-None-Match", role.Etag);
@@ -241,6 +243,7 @@ public sealed class RolesTests
         using var atSite = await client.PostAsync(new Uri($"/api/v0/auth/users/{userId}/roles", UriKind.Relative), Body(new AssignRoleRequest(custom.Id, SiteId: 3)));
         using var expired = await client.PostAsync(new Uri($"/api/v0/auth/users/{userId}/roles", UriKind.Relative), Body(new AssignRoleRequest(roles["Supervisor"].Id, SiteId: null, ExpiresAt: DateTimeOffset.UtcNow.AddMinutes(-1))));
         var assignment = (await atSite.Content.ReadFromJsonAsync<RoleAssignmentInfo>(Json))!;
+        Assert.EndsWith($"/{assignment.Id}", atSite.Headers.Location?.AbsolutePath, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, noSuchUser.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, noSuchRole.StatusCode);
         Assert.Equal(HttpStatusCode.Created, atSite.StatusCode);

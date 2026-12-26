@@ -209,10 +209,18 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
 
 
     /// <inheritdoc/>
-    public async Task<bool> EnsureBootstrapAdminAsync(string userName, CancellationToken cancellationToken)
+    public Task<bool> EnsureBootstrapAdminAsync(string userName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
 
+        // Every host runs this at startup, so two may find no administrator at once: the loser finds the winner's.
+        return SaveRetry.RunAsync(_context, () => EnsureBootstrapAdminOnceAsync(userName, cancellationToken), "ux_user_user_name_normalized");
+    }
+
+
+
+    private async Task<bool> EnsureBootstrapAdminOnceAsync(string userName, CancellationToken cancellationToken)
+    {
         if (await _context.Set<User>().AnyAsync(u => u.IsLocalAdmin, cancellationToken).ConfigureAwait(false))
         {
             return false;

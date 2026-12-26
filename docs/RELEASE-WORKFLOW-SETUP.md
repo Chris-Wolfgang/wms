@@ -5,7 +5,7 @@ This guide explains how to configure a repository to use the standard `release.y
 ## Overview
 
 The release workflow triggers when you **publish a GitHub Release** and implements a comprehensive validation and automatic deployment process that:
-- ✅ Checks the release tag matches a `<Version>` (or `<PackageVersion>`) declared in `src/`
+- ✅ Checks the release tag is on the built commit: it must equal the version MinVer computes from it (no csproj carries a version)
 - ✅ Tests all target frameworks per test project on Windows
 - ✅ Enforces the coverage gates (90 % line coverage for `src/`, 100 % for `tests/`)
 - ✅ Validates NuGet package integrity with smoke tests and generates a CycloneDX SBOM
@@ -64,21 +64,21 @@ Ensure the following settings are enabled:
 ## Cutting a Release
 
 1. Make sure every merged PR that touched `src/` left a fragment in `changelog/unreleased/` (the `Changelog Fragment Check` enforces this).
-2. On a release branch, assemble the changelog and bump the version:
+2. On a release branch, assemble the changelog for the next version:
    ```powershell
    pwsh ./scripts/changelog.ps1 bump                  # prints the derived next version
    pwsh ./scripts/changelog.ps1 assemble -Version X.Y.Z
    ```
-   Set `<Version>X.Y.Z</Version>` in the `src/` csproj(s) to the same value — `validate-release` fails unless the tag matches a `<Version>` or `<PackageVersion>` found under `src/` — and merge that PR.
+   Merge that PR. Do not write a version into any csproj: the tag is the version, MinVer reads it ([DELIVERY-PROCESS.md](DELIVERY-PROCESS.md#versioning-e854)).
 3. Go to the repository's **Releases** page → **Draft a new release**.
 4. Create the tag `vX.Y.Z` targeting `main`, add a title and the release notes (the new CHANGELOG section is a good body).
-5. For a test run, tick **Set as a pre-release**. The tag still has to match the csproj: set `<Version>0.0.1-test</Version>` and tag `v0.0.1-test`, or the run stops at the version check.
+5. For a test run, tick **Set as a pre-release**. Tag it with a pre-release version, for example `v0.0.1-test`; nothing else has to change.
 6. Click **Publish release**. The workflow triggers on `release: published`.
 
 ### Expected Workflow Behavior
 
 1. **validate-release** (3-10 minutes, Windows)
-   - Checks the tag against the `<Version>` / `<PackageVersion>` values found in `src/`
+   - Checks the tag against the version MinVer computes for the checked-out commit
    - Runs every target framework of every test project with coverage
    - Enforces the coverage gates (90 % `src/`, 100 % `tests/`) and uploads the report
 
@@ -119,11 +119,11 @@ Ensure the following settings are enabled:
 3. Confirm the job still declares `id-token: write`
 4. Re-run the workflow from the Actions tab (do not re-publish the release)
 
-### Tag Does Not Match csproj Version
+### Tag Does Not Match the MinVer Version
 
-**Problem:** `validate-release` fails at "Validate release tag matches csproj version".
+**Problem:** `validate-release` fails at "Validate release tag matches the MinVer version".
 
-**Solution:** The tag (`v1.2.3`, leading `v` optional) must equal a `<Version>` or `<PackageVersion>` declared in a `src/` csproj. Fix the csproj (or the tag), merge, delete the release and the tag, and publish again.
+**Solution:** The tag (`v1.2.3`, leading `v` optional) must be a SemVer version with the `v` prefix and sit on the commit being built. A mismatch means the tag is malformed or points at another commit, or a second version tag sits on the same commit. Delete the release and the tag, tag the right commit, and publish again. Editing a csproj cannot fix it.
 
 ### Tests Fail on a Specific Framework
 
@@ -168,7 +168,6 @@ Before publishing a production GitHub Release (for example `v1.0.0`):
 - [ ] All PRs merged to `main`; `pr.yaml` green on the last one
 - [ ] Every `src/` change since the last release has a changelog fragment (or the `no-changelog` label)
 - [ ] `pwsh ./scripts/changelog.ps1 assemble -Version X.Y.Z` run and merged
-- [ ] `<Version>X.Y.Z</Version>` set in the `src/` csproj(s) (the tag must match one of them) and merged
 - [ ] Local dry run passes: `pwsh ./scripts/build-pr.ps1`
 - [ ] Security tab shows no open High/Critical alerts
 
@@ -188,7 +187,7 @@ Before publishing a production GitHub Release (for example `v1.0.0`):
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
 │  validate-release (Windows)                                  │
-│  • Tag == a <Version> / <PackageVersion> under src/           │
+│  • Tag == the version MinVer computes for the commit         │
 │  • Restore & Build (Release)                                 │
 │  • Test every TFM of every test project, with coverage       │
 │  • Coverage gates: 90 % src, 100 % tests                     │

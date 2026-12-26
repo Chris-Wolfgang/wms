@@ -46,7 +46,8 @@ A suppression is a decision, and the decision has to be readable next to the cod
 `Wolfgang.Wms.Domain` is shared with the handheld, so a rule the device applies is byte-for-byte the rule the
 server applies. To keep that true:
 
-- Rules are **pure functions**: static methods under `Wolfgang.Wms.Domain.Rules` that take values and return
+- Rules are **pure functions**: static methods in `Wolfgang.Wms.Domain` (the namespace
+  `Wolfgang.Wms.Domain.Rules` is created with the first one) that take values and return
   values, with no I/O, no clock, no randomness, no static mutable state. Anything a rule needs (the current
   time, a setting) is passed in.
 - Expected failures return `Result<T>` / `Result` from `Wolfgang.TryPattern` (E1.7); exceptions are for bugs.
@@ -81,7 +82,7 @@ are each a small key type in `Wolfgang.Wms.Domain.Keys` (`FeatureFlag`, `Setting
   place only); `KeyDefinitions.Enumerate<TKey>(typeof(PickingPermissions))` builds registries (settings
   pages, the permission catalog, the troubleshooting reference) from those definitions.
 - Every API takes the key type, never a string: `IFeatures.IsEnabled(Features.BulkPicking, site)`,
-  `ISettings.Get(SettingKeys.LeaseTimeout, scope)` with `T` inferred from the key,
+  `ISettings.GetAsync(PickingSettings.LeaseTimeout, scope, cancellationToken)` with `T` inferred from the key,
   `ILicense.Check(LicenseLimits.Devices, n)`. String overloads are not written; a reviewer rejects one on
   sight and the module descriptor only accepts the key types.
 - Key names are lower-case dotted identifiers (`picking.lease_timeout`) validated at construction.
@@ -103,7 +104,7 @@ the documentation and the accessor use (docs/SETTINGS.md). A key states its kind
 scopes it may be configured at, its default, description and validator, and whether a change needs a
 restart or a device resync. Values are stored as invariant-culture text; a type without a built-in codec
 passes `SettingCodecs.Json(...)` built on the module's source-generated JSON context. Code reads and writes
-settings only through `ISettings` with the key (`Get(PickingSettings.LeaseTimeout, scope)`); the API's
+settings only through `ISettings` with the key (`GetAsync(PickingSettings.LeaseTimeout, scope, cancellationToken)`); the API's
 by-name endpoints are the one place a name string appears. Nothing writes `core.setting` directly.
 `appsettings` carries bootstrap keys only (`BootstrapConfiguration.RecognizedKeys`, docs/CONFIGURATION.md);
 a new bootstrap key is added to that list with its story, never read ad hoc from `IConfiguration`.

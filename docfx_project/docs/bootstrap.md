@@ -11,6 +11,26 @@ because the API cannot do its normal work until it has happened, or because it m
 | TLS certificate and reverse proxy | Transport is set up around the server process, not by it | Host or container configuration |
 | Backup and restore | Must work when the API is down | Command-line tools |
 
+## First sign-in
+
+The first time the server starts with a migrated database it creates a local administrator, named `admin` unless
+`Wms:Bootstrap:AdminUserName` says otherwise, with the password `ChangeMe-2026!`. That password is the same for
+every installation and anyone can read it here, and this account may do everything. **Sign in and replace it
+right after the first start, before other machines can reach the server.** Until it is replaced, the account can
+only change its password or sign out; the default is refused as the new password.
+
+There is no sign-in screen yet, so use the API:
+
+```bash
+curl -c wms.cookies -H 'Content-Type: application/json' \\
+  -d '{ "userName": "admin", "password": "ChangeMe-2026!" }' https://<server>/api/v0/auth/local/login
+curl -b wms.cookies -c wms.cookies -H 'Content-Type: application/json' \\
+  -d @password.json https://<server>/api/v0/auth/local/password
+```
+
+`password.json` holds `{ "currentPassword": "ChangeMe-2026!", "newPassword": "<yours>" }`, so the new password does
+not end up in the shell's history; delete the file and `wms.cookies` afterwards.
+
 ## Checking the database schema
 
 `GET /api/v0/system/schema` is read-only and answers whenever the server is running. The server does not start

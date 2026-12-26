@@ -143,7 +143,7 @@ function Invoke-Failed
     if ($existing.Count -gt 0)
     {
         $issue = $existing[0]
-        $comment = "Failed again at $stamp`: $RunUrl`n`n🤖 Claude Code automation (`$Workflow`)"
+        $comment = "Failed again at $stamp`: $RunUrl`n`n🤖 Claude Code automation (``$Workflow``)"
         if ($DryRun) { Write-Host "[dry-run] would comment on #$($issue.number): $comment"; return }
         Invoke-Gh @('issue', 'comment', "$($issue.number)", '-R', $Repository, '--body', $comment) | Out-Null
         Write-Host "Appended run to #$($issue.number)"

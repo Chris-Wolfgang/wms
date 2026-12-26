@@ -61,11 +61,11 @@ public sealed class WorkspacePageGateTests
 
 
     [Fact]
-    public void Ungated_scan_reports_a_page_without_a_layout_and_a_page_under_a_layout_that_is_not_a_workspace_layout()
+    public void Ungated_scan_reports_a_page_without_a_layout_or_under_a_layout_that_is_not_its_own_workspace_layout()
     {
-        var ungated = UngatedPagesIn([typeof(GatedSample), typeof(OpenSample), typeof(NoLayoutSample), typeof(NotAPage), typeof(RoutedButNotAComponent)]);
+        var ungated = UngatedPagesIn([typeof(GatedSample), typeof(OpenSample), typeof(BorrowedLayoutSample), typeof(NoLayoutSample), typeof(NotAPage), typeof(RoutedButNotAComponent)]);
 
-        Assert.Equal([typeof(NoLayoutSample).FullName!, typeof(OpenSample).FullName!], ungated);
+        Assert.Equal([typeof(BorrowedLayoutSample).FullName!, typeof(NoLayoutSample).FullName!, typeof(OpenSample).FullName!], ungated);
     }
 
 
@@ -81,7 +81,7 @@ public sealed class WorkspacePageGateTests
     private static string[] UngatedPagesIn(IEnumerable<Type> types)
     {
         return RoutableComponentsIn(types)
-            .Where(t => !typeof(WorkspaceLayout).IsAssignableFrom(t.GetCustomAttribute<LayoutAttribute>(inherit: true)?.LayoutType))   // a [Layout] on a page's base class counts
+            .Where(t => !IsGatedByItsOwnWorkspace(t, t.GetCustomAttribute<LayoutAttribute>(inherit: true)?.LayoutType))   // a [Layout] on a page's base class counts
             .Select(t => t.FullName!)
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -89,8 +89,33 @@ public sealed class WorkspacePageGateTests
 
 
 
-    [Route("/sample/gated")]
+    /// <summary>
+    /// The layout names the workspace whose license and permission are checked, and each workspace is one assembly: a
+    /// page under another workspace's layout would be opened by the wrong ones.
+    /// </summary>
+    private static bool IsGatedByItsOwnWorkspace(Type page, Type? layout)
+    {
+        return typeof(WorkspaceLayout).IsAssignableFrom(layout) && layout.Assembly == page.Assembly;
+    }
+
+
+
+    [Route("/sample/borrowed")]
     [Layout(typeof(ConfigureLayout))]
+    private sealed class BorrowedLayoutSample : ComponentBase
+    {
+    }
+
+
+
+    private abstract class SampleWorkspaceLayout : WorkspaceLayout
+    {
+    }
+
+
+
+    [Route("/sample/gated")]
+    [Layout(typeof(SampleWorkspaceLayout))]
     private sealed class GatedSample : ComponentBase
     {
     }

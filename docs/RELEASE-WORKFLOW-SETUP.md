@@ -40,21 +40,14 @@ The workflow authenticates to NuGet.org with a short-lived token minted from the
 
 **Location:** Settings → Rules → Rulesets (or Settings → Branches → main)
 
-> **Note:** Repos created from `repo-template` ship with `scripts/Setup-BranchRuleset.ps1`, which creates the ruleset interactively (option `[1]` for single-developer mode, `[2]` for multi-developer mode) with the required checks below already listed. `scripts/Fix-BranchRuleset.ps1` replaces the ruleset when a check name changes upstream (delete + recreate via Setup-BranchRuleset.ps1; it does not patch in place). The repository baseline (`docs/repository-baseline.md`, items 9 and 10) is the audited standard.
+> **Note:** Repos created from `repo-template` ship with `scripts/Setup-BranchRuleset.ps1`, which creates the ruleset interactively (option `[1]` for single-developer mode, `[2]` for multi-developer mode) with the required checks already listed. `scripts/Fix-BranchRuleset.ps1` replaces the ruleset when a check name changes upstream (delete + recreate via Setup-BranchRuleset.ps1; it does not patch in place). The repository baseline (`docs/repository-baseline.md`, items 9 and 10) is the audited standard.
 
 Ensure the following settings are enabled:
 
 - ✅ **Require a pull request before merging**
   - **Single developer repos:** 0 approvals (default)
   - **Multi-developer repos:** 1+ approvals (recommended)
-- ✅ **Require status checks to pass before merging**, with these contexts:
-  - "Detect .NET Projects"
-  - "Stage 1: Linux Tests (.NET 5.0-10.0) + Coverage Gate"
-  - "Stage 2: Windows Tests (.NET 5.0-10.0, Framework 4.6.2-4.8.1)"
-  - "Security Scan (DevSkim)"
-  - "Security Scan (CodeQL) (csharp)"
-  - "Secrets Scan (gitleaks)"
-  - "Changelog Fragment Check"
+- ✅ **Require status checks to pass before merging**, with every context listed in `scripts/Setup-BranchRuleset.ps1`, each with GitHub Actions as its source
 - ✅ **Require conversation resolution before merging**
 - ✅ **Block force pushes** and **Restrict deletions**
 - ⬜ **Require linear history** — optional. `Setup-BranchRuleset.ps1 -RequireLinearHistory` adds it (and limits merges to squash/rebase); stacked PRs then use `scripts/restack.ps1` after each merge, see [STACKED-PRS.md](STACKED-PRS.md). It is being trialled per repo, not fleet-wide.

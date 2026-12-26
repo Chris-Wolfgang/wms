@@ -7,8 +7,9 @@
 
     fragments  Changelog fragments under changelog/unreleased added more than -FragmentMaxAgeDays ago (skipped until a vX.Y.Z tag exists; from
                `git log --diff-filter=A`). A fragment that old means a change has been sitting unreleased.
-    skips      [Fact]/[Theory] with Skip = "..." whose reason does not name an issue (#N), or names a closed
-               one. A skipped test without an open issue is a test that silently stopped existing.
+    skips      Every `Skip = ...`, on a [Fact]/[Theory] or inside a custom fact attribute, whose reason does not
+               name an issue (#N, in the text or through a string constant it uses), or names a closed one. A
+               skipped test without an open issue is a test that silently stopped existing.
     flags      Feature flags declared with a removal release (`new FeatureFlag("name", "vX.Y.Z")`) whose
                release is already tagged. A ship-dark flag past its removal release is dead branching.
 
@@ -82,21 +83,37 @@ function Test-Skips
     $tests = Join-Path $Root 'tests'
     if (-not (Test-Path $tests)) { return }
     $issueState = @{}
-    foreach ($file in Get-ChildItem $tests -Recurse -Filter *.cs | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    $sources = @(Get-ChildItem $tests -Recurse -Filter *.cs | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } |
+        ForEach-Object { [pscustomobject]@{ File = $_; Text = [string](Get-Content $_.FullName -Raw) } })
+
+    # Constants that hold an issue reference (DockerFactAttribute.TrackingIssue), by name.
+    $constants = @{}
+    foreach ($source in $sources)
     {
-        $rel = $file.FullName.Substring($Root.Length + 1) -replace '\\', '/'
-        $lineNo = 0
-        foreach ($line in Get-Content $file.FullName)
+        foreach ($m in [regex]::Matches($source.Text, 'const\s+string\s+(\w+)\s*=\s*"[^"]*#(\d+)[^"]*"')) { $constants[$m.Groups[1].Value] = $m.Groups[2].Value }
+    }
+
+    foreach ($source in $sources)
+    {
+        $rel = $source.File.FullName.Substring($Root.Length + 1) -replace '\\', '/'
+        # The whole assigned expression: string literals, and anything else up to the end of the statement, of the
+        # attribute or of its argument. Comments (`// Skip = ...`) are not assignments.
+        foreach ($skip in [regex]::Matches($source.Text, '(?m)^(?![ \t]*//).*?\bSkip\s*=(?!=)\s*((?:"(?:[^"\\]|\\.)*"|[^";,\])])+)'))
         {
-            $lineNo++
-            if ($line -notmatch 'Skip\s*=\s*"([^"]*)"') { continue }
-            $reason = $Matches[1]
-            if ($reason -notmatch '#(\d+)')
+            $reason = ($skip.Groups[1].Value -replace '\s+', ' ').Trim()
+            $lineNo = $source.Text.Substring(0, $skip.Groups[1].Index).Split("`n").Count
+            $n = $null
+            if ($reason -match '#(\d+)') { $n = $Matches[1] }
+            else
             {
-                Add-Finding 'skips' "$rel`:$lineNo" "skipped test without an issue reference: `"$reason`" (add the tracking issue as #N)"
+                $name = [regex]::Matches(($reason -replace '"(?:[^"\\]|\\.)*"', ''), '\w+') | ForEach-Object Value | Where-Object { $constants.ContainsKey($_) } | Select-Object -First 1
+                if ($name) { $n = $constants[$name] }
+            }
+            if (-not $n)
+            {
+                Add-Finding 'skips' "$rel`:$lineNo" "skipped test without an issue reference: $reason (add the tracking issue as #N)"
                 continue
             }
-            $n = $Matches[1]
             if ($NoIssueLookup) { continue }
             if (-not $issueState.ContainsKey($n))
             {

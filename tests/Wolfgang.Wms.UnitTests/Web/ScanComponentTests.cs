@@ -204,9 +204,14 @@ public sealed class ScanComponentTests : IDisposable
         var layout = _context.Render<TestLayout>(p => p.Add(x => x.Body, Screen<IdleScreen>()));
 
         await Scan(layout, "TOTE-0017");
+        var unused = layout.Find(".scan-feedback").TextContent;
+        layout.Render(p => p.Add(x => x.Body, Screen<ListeningScreen>()));
+        await Scan(layout, "TOTE-0018");
 
-        Assert.Contains("TOTE-0017", layout.Find(".scan-feedback").TextContent, StringComparison.Ordinal);
-        Assert.Contains("is not used on this screen", layout.Find(".scan-feedback").TextContent, StringComparison.Ordinal);
+        Assert.Contains("TOTE-0017", unused, StringComparison.Ordinal);
+        Assert.Contains("is not used on this screen", unused, StringComparison.Ordinal);
+        Assert.Equal(["TOTE-0018"], layout.FindComponent<ListeningScreen>().Instance.Received);
+        Assert.Empty(layout.FindAll(".scan-feedback"));
     }
 
 

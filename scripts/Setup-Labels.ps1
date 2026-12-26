@@ -101,6 +101,12 @@ $labels = @(
 
     # Changelog fragments — waives the changelog-check job for PRs with no user-visible effect
     @{ name = "no-changelog";             color = "e4e669"; description = "PR touches src/ but needs no changelog fragment" },
+    # ...and the documentation that a feature or breaking fragment asks for (scripts/changelog.ps1)
+    @{ name = "no-docs";                  color = "e4e669"; description = "Feature or breaking change that needs no documentation; say why in the PR" },
+
+    # Opened and closed by scripts/report-failure.ps1 when a scheduled workflow fails
+    @{ name = "automated";                color = "bfd4f2"; description = "Opened by a scheduled workflow; closes itself on the next green run" },
+    @{ name = "nightly";                  color = "bfd4f2"; description = "Scheduled check" },
 
     # Maintenance framework — kind labels (neutral steel: the meta is colorless)
     @{ name = "maintenance";              color = "9aa7b3"; description = "Per-repo parent Maintenance issue (living improvement menu)" },

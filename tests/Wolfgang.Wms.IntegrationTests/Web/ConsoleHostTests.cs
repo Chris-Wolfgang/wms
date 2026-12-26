@@ -1,6 +1,7 @@
 // Copyright (c) Chris Wolfgang. All rights reserved. SPDX-License-Identifier: LicenseRef-TBD
 
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,30 @@ public sealed class ConsoleHostTests : IClassFixture<WebApplicationFactory<App>>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Error", html, StringComparison.Ordinal);
+    }
+
+
+
+    [Fact]
+    public async Task Every_inline_script_carries_the_nonce_its_response_admits()
+    {
+        using var client = _factory.CreateClient();
+
+        var nonces = new List<string>();
+        for (var request = 0; request < 2; request++)
+        {
+            using var response = await client.GetAsync(new Uri("/Error", UriKind.Relative));
+            var html = await response.Content.ReadAsStringAsync();
+            var policy = response.Headers.GetValues("Content-Security-Policy").Single();
+            var inline = Regex.Matches(html, "<script(?![^>]*\\ssrc=)[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(5)).Select(match => match.Value).ToList();
+            var nonce = Regex.Match(policy, "'nonce-([^']+)'", RegexOptions.None, TimeSpan.FromSeconds(5)).Groups[1].Value;
+
+            Assert.Contains(inline, script => script.Contains("importmap", StringComparison.Ordinal));
+            Assert.All(inline, script => Assert.Contains("nonce=\"" + nonce + "\"", WebUtility.HtmlDecode(script), StringComparison.Ordinal));
+            nonces.Add(nonce);
+        }
+
+        Assert.NotEqual(nonces[0], nonces[1]);
     }
 
 

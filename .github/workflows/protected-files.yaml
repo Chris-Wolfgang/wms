@@ -111,9 +111,9 @@ jobs:
               */stryker-config.json) protected+=("$file") ;;
               *)
                 # -i: Windows (and ReSharper on it) resolve names case-insensitively, so
-                # foo.dotsettings is as live as foo.DotSettings. The license-audit policy
-                # files are read from main by license-audit.yaml, so a change to them is
-                # configuration the PR cannot test - same rule as the workflows.
+                # foo.dotsettings is as live as foo.DotSettings. license-audit.yaml reads the
+                # license-audit policy from the PR's own tree, so a mixed PR could allow the
+                # license of a package it adds - same rule as the workflows.
                 if echo "$file" | grep -qiE '(\.(globalconfig|ruleset|DotSettings|editorconfig)|^\.github/workflows/.*\.ya?ml|^\.github/license-audit/.*\.json|^\.github/requirements/.*)$'; then protected+=("$file"); else other+=("$file"); fi ;;
             esac
           done

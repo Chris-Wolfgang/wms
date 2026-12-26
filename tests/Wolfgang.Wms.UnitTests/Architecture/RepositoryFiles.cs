@@ -14,6 +14,14 @@ internal static class RepositoryFiles
 
 
     /// <summary>
+    /// The top-level folders that hold projects. Anything else under the root may be another checkout (a worktree in
+    /// <c>.claude/worktrees</c>, an extracted archive) whose projects are not this one's.
+    /// </summary>
+    private static readonly string[] SourceFolders = ["src", "tests", "benchmarks", "examples"];
+
+
+
+    /// <summary>
     /// The repository root: the nearest ancestor of the test output directory that holds the solution file.
     /// </summary>
     public static string Root { get; } = FindRoot(AppContext.BaseDirectory);
@@ -44,8 +52,10 @@ internal static class RepositoryFiles
     /// </summary>
     public static IReadOnlyList<string> ProjectPaths()
     {
-        return Directory
-            .EnumerateFiles(Root, "*.csproj", SearchOption.AllDirectories)
+        return SourceFolders
+            .Select(folder => Path.Combine(Root, folder))
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.csproj", SearchOption.AllDirectories))
             .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                         && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Select(p => Path.GetRelativePath(Root, p).Replace('\\', '/'))

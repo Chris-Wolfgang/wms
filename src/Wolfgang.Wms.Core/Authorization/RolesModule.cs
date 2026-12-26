@@ -81,7 +81,9 @@ public static class RolesModule
             })
             .RequirePermission(Read)
             .WithName("GetRole")
-            .WithSummary("One role; the ETag is the row's version.");
+            .WithSummary("One role; the ETag is the row's version.")
+            .Produces<RoleInfo>()
+            .Produces(StatusCodes.Status304NotModified);
         app.MapPost(RolesRoute, async (HttpContext http, RoleDraft body, IRoles roles, CancellationToken cancellationToken) =>
                 WithEtag(http, await roles.CreateAsync(Required(body), User(http), cancellationToken).ConfigureAwait(false), StatusCodes.Status201Created))
             .RequirePermission(Write)

@@ -111,7 +111,8 @@ public static class SettingsModule
                 WithEtag(http, await settings.FindAsync(key, ParseScope(scopeType, scopeId), cancellationToken).ConfigureAwait(false)))
             .RequirePermission(SettingsPermissions.Read)
             .WithName("GetSetting")
-            .WithSummary("One setting at a scope; the ETag is the stored row's version.");
+            .WithSummary("One setting at a scope; the ETag is the stored row's version.")
+            .Produces<SettingValue>();
     }
 
 

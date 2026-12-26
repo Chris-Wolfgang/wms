@@ -53,6 +53,7 @@ public static class AuthProviderEndpoints
             .AllowAnonymous()   // the way in for a redirect provider
             .DisableResponseCompression()
             .WithName("ChallengeAuthProvider")
+            .Produces(StatusCodes.Status302Found)
             .WithSummary("Sends the browser to a challenge provider; 404 when the provider is not enabled.");
         app.MapPost(CheckRoute, CheckAsync)
             .RequirePermission(Manage)

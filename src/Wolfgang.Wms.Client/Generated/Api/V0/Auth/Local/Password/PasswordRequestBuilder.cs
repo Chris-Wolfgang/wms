@@ -34,7 +34,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Local.Password
         {
         }
         /// <summary>
-        /// Replaces the signed-in local user&apos;s password; clears the must-change flag and refreshes the cookie.
+        /// Replaces the signed-in local user&apos;s password; clears the must-change flag and refreshes the cookie; 423 locked.
         /// </summary>
         /// <returns>A <see cref="Stream"/></returns>
         /// <param name="body">Body of `POST /auth/local/password` (E9.1, E9.2).</param>
@@ -54,7 +54,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Local.Password
             return await RequestAdapter.SendPrimitiveAsync<Stream>(requestInfo, default, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Replaces the signed-in local user&apos;s password; clears the must-change flag and refreshes the cookie.
+        /// Replaces the signed-in local user&apos;s password; clears the must-change flag and refreshes the cookie; 423 locked.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">Body of `POST /auth/local/password` (E9.1, E9.2).</param>

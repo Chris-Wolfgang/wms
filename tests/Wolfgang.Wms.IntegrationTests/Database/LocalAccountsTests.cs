@@ -67,6 +67,7 @@ public sealed class LocalAccountsTests
             var cookie = await AssertFirstSignInAndGateAsync(client);
             await AssertPasswordChangeAsync(client, cookie);
             await AssertWrongCurrentPasswordsLockTheAccountAsync(first.Services);
+            await AssertParallelSignInsAsync(first.Services);
             await AssertLockoutAsync(client);
             await AssertAuditAsync(first.Services);
             using var health = first.Services.CreateScope();
@@ -159,6 +160,37 @@ public sealed class LocalAccountsTests
 
         user.LockedUntil = null;   // saved through the application, so the row stays signed
         await context.SaveChangesAsync();
+    }
+
+
+
+    /// <summary>
+    /// Requests racing for the same row are decided one after the other: every wrong password counts, every right one
+    /// signs in, a revocation racing them succeeds, and none ends in the concurrency exception.
+    /// </summary>
+    private static async Task AssertParallelSignInsAsync(IServiceProvider services)
+    {
+        var wrong = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => LoginInScopeAsync(services, "nope")));
+        using var scope = services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
+        var counted = await context.Users.AsNoTracking().SingleAsync();
+        var revocation = scope.ServiceProvider.GetRequiredService<ISessionRevocations>().RevokeSessionsAsync(counted.Id, CancellationToken.None);
+        var right = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => LoginInScopeAsync(services, "a-long-enough-password")));
+        await revocation;
+        var reset = await context.Users.AsNoTracking().SingleAsync();
+
+        Assert.All(wrong, result => Assert.Equal(LocalLoginOutcome.InvalidCredentials, result.Outcome));
+        Assert.Equal(4, counted.FailedLoginCount);
+        Assert.All(right, result => Assert.Equal(LocalLoginOutcome.Success, result.Outcome));
+        Assert.Equal(0, reset.FailedLoginCount);
+    }
+
+
+
+    private static async Task<LocalLoginResult> LoginInScopeAsync(IServiceProvider services, string password)
+    {
+        using var scope = services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<ILocalAccounts>().LoginAsync("admin", password, CancellationToken.None);
     }
 
 

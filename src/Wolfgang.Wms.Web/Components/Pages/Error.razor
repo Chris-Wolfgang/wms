@@ -1,4 +1,6 @@
 ﻿@page "/Error"
+@* rendered once on the server: a second, interactive render would replace the failed request's ID *@
+@attribute [ExcludeFromInteractiveRouting]
 @using System.Diagnostics
 @inject IStringLocalizer<ConsoleText> L
 

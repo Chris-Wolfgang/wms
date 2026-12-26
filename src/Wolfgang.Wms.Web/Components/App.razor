@@ -9,11 +9,11 @@
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Wolfgang.Wms.Web.styles.css"]" />
     <ImportMap nonce="@(HttpContext is null ? null : SecurityHeaders.Nonce(HttpContext))" />
-    <HeadOutlet @rendermode="InteractiveServer" />
+    <HeadOutlet @rendermode="RenderMode" />
 </head>
 
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    <Routes @rendermode="RenderMode" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
@@ -23,4 +23,6 @@
 @code {
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
+
+    private IComponentRenderMode? RenderMode => HttpContext?.AcceptsInteractiveRouting() == false ? null : InteractiveServer;
 }

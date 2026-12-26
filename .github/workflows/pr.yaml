@@ -210,6 +210,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      contents: read
+      pull-requests: read   # the PR's current labels
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -221,12 +224,18 @@ jobs:
         shell: pwsh
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          # The labels as they are NOW: a re-run replays the event that started the first run, so
+          # a no-changelog label added after a failure is not in it.
+          $labels = gh api "repos/$env:REPO/issues/$env:PR_NUMBER/labels?per_page=100" --jq '[.[].name] | join(",")'
+          if ($LASTEXITCODE -ne 0) { throw "could not read the labels of PR $env:PR_NUMBER" }
           # No fetch: the checkout above is the PR's merge commit with full history
           # (fetch-depth: 0), which contains the base commit. The script itself fails
           # when -BaseRef does not resolve to a commit.
-          pwsh ./scripts/changelog.ps1 check -BaseRef $env:BASE_SHA -Labels $env:PR_LABELS
+          pwsh ./scripts/changelog.ps1 check -BaseRef $env:BASE_SHA -Labels "$labels"
 
   # ============================================================================
   # OPENAPI DIFF (E82.2): compare each committed docs/api/openapi-v<n>.json with

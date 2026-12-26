@@ -37,6 +37,10 @@ migrations, and the API refuses to start while the schema is behind or ahead of 
 
 Put the server's (data-only) connection string in `Wms__Database__ConnectionString`, start the API
 (`dotnet run --project src/Wolfgang.Wms.Api`) and read `GET /api/v0/system/schema`: `upToDate` must be `true`.
+
+**Then replace the administrator's default password.** That first start created the account `admin` with a password
+that is the same for every installation; [First sign-in](bootstrap.md#first-sign-in) shows how to replace it.
+
 The order of every first-run step, and what the endpoint reports before each, is in
 [Before the API can serve](bootstrap.md).
 

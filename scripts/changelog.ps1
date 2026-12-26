@@ -160,13 +160,17 @@ function Invoke-Check
     & git rev-parse --verify --quiet "$BaseRef^{commit}" *> $null
     if ($LASTEXITCODE -ne 0) { throw "base ref '$BaseRef' not found; fetch it first (git fetch origin main)" }
 
-    $changed = @(& git diff --name-only "$BaseRef...HEAD")
+    # --no-renames: a file moved out of src/ counts under its old path too.
+    $changed = @(& git diff --name-only --no-renames "$BaseRef...HEAD")
     if ($LASTEXITCODE -ne 0) { throw "git diff against $BaseRef failed" }
     $srcChanged = @($changed | Where-Object { $_ -match '^src/' })
     # Only files ADDED by this PR count as its fragment; editing or deleting an existing fragment does not.
-    $added = @(& git diff --name-only --diff-filter=A "$BaseRef...HEAD")
+    $added = @(& git diff --name-only --no-renames --diff-filter=A "$BaseRef...HEAD")
     if ($LASTEXITCODE -ne 0) { throw "git diff --diff-filter=A against $BaseRef failed" }
-    $addedFragments = @($added | Where-Object { $_ -match "^$([regex]::Escape($FragmentDir))/" -and $_ -notmatch '/README\.md$' })
+    # The files Get-Fragments reads (*.md directly in the folder), so everything counted here reaches the release notes.
+    $inFragmentDir = @($added | Where-Object { $_ -match "^$([regex]::Escape($FragmentDir))/" -and $_ -notmatch '/README\.md$' })
+    $addedFragments = @($inFragmentDir | Where-Object { $fragments.RelPath -contains $_ })
+    $unread = @($inFragmentDir | Where-Object { $addedFragments -notcontains $_ })
     $labelList = @($Labels -split ',' | ForEach-Object { $_.Trim() })
     $waived = $labelList -contains 'no-changelog'
     $docsWaived = $labelList -contains 'no-docs'
@@ -181,6 +185,11 @@ function Invoke-Check
     Write-Host "feature/breaking fragments added: $($userFacingFragments.Count); docs files changed: $($docsChanged.Count); no-docs label: $docsWaived"
 
     $failed = $bad.Count -gt 0
+    foreach ($u in $unread)
+    {
+        Write-Host "::error file=$u::A fragment is a .md file directly in $FragmentDir; this one would never reach the release notes."
+        $failed = $true
+    }
     if ($srcChanged.Count -gt 0 -and $addedFragments.Count -eq 0 -and -not $waived)
     {
         Write-Host "::error::This PR changes src/ but adds no changelog fragment. Add $FragmentDir/<change-name>.md (see $FragmentDir/README.md) or apply the 'no-changelog' label."

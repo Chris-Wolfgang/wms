@@ -12,7 +12,7 @@ using Wolfgang.Wms.Infrastructure.Database;
 namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
 {
     [DbContext(typeof(WmsDbContext))]
-    [Migration("20261226165613_OneEverywhereAssignment")]
+    [Migration("20261230205717_OneEverywhereAssignment")]
     partial class OneEverywhereAssignment
     {
         /// <inheritdoc />
@@ -132,6 +132,12 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
                         .HasColumnType("character varying(1)")
                         .HasColumnName("operation");
 
+                    b.Property<int>("Ordinal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("ordinal");
+
                     b.Property<Guid>("TransactionId")
                         .HasColumnType("uuid")
                         .HasColumnName("transaction_id");
@@ -153,6 +159,9 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
 
                     b.HasIndex("EntityType", "EntityKey")
                         .HasDatabaseName("ix_audit_header_entity_type_entity_key");
+
+                    b.HasIndex("TransactionId", "Ordinal")
+                        .HasDatabaseName("ix_audit_header_transaction_id_ordinal");
 
                     b.ToTable("audit_header", "core");
                 });

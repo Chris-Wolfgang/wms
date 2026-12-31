@@ -89,6 +89,27 @@ public sealed class OpenApiDocumentTests : IClassFixture<WebApplicationFactory<P
 
 
     [Fact]
+    public async Task Every_read_that_answers_200_declares_what_it_returns()
+    {
+        using var client = _factory.CreateClient();
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync(new Uri("/openapi/v0.json", UriKind.Relative)));
+        var reads = document.RootElement.GetProperty("paths").EnumerateObject()
+            .Where(path => path.Value.TryGetProperty("get", out var get) && get.GetProperty("responses").TryGetProperty("200", out _))
+            .ToList();
+        var untyped = reads
+            .Where(path => !path.Value.GetProperty("get").GetProperty("responses").GetProperty("200").TryGetProperty("content", out var content)
+                || !content.TryGetProperty("application/json", out var json)
+                || !json.TryGetProperty("schema", out _))
+            .Select(path => path.Name);
+
+        Assert.NotEmpty(reads);
+        Assert.Empty(untyped);   // the generated client answers a raw stream for these
+    }
+
+
+
+    [Fact]
     public async Task Committed_document_matches_the_served_document()
     {
         using var client = _factory.CreateClient();

@@ -39,6 +39,8 @@ public sealed class ConsoleHostTests : IClassFixture<WebApplicationFactory<App>>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Error", html, StringComparison.Ordinal);
+        Assert.Contains("Request ID:", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"type\":\"server\"", html, StringComparison.Ordinal);   // static: a circuit would render it again with its own ID
     }
 
 

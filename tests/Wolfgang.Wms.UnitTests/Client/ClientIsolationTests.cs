@@ -1,9 +1,12 @@
 // Copyright (c) Chris Wolfgang. All rights reserved. SPDX-License-Identifier: LicenseRef-TBD
 
 using System.CodeDom.Compiler;
+using System.Net;
 using System.Reflection;
+using System.Text;
 using System.Xml.Linq;
 using Microsoft.Kiota.Abstractions;
+using Wolfgang.Wms.Client.Generated.Models;
 using Wolfgang.Wms.Client;
 using Wolfgang.Wms.Client.Generated;
 using Wolfgang.Wms.UnitTests.Architecture;
@@ -96,6 +99,35 @@ public sealed class ClientIsolationTests
 
         Assert.NotNull(adapter);
         Assert.Equal("https://wms.example", adapter.BaseUrl);
+    }
+
+
+
+    [Fact]
+    public async Task A_failed_request_throws_the_problem_with_its_error_code()
+    {
+        using var handler = new ProblemHandler();
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("https://wms.example/");
+
+        var problem = await Assert.ThrowsAsync<ApiProblem>(() => WmsApiClient.Create(http).Api.V0.Auth.Roles[7].GetAsync());
+
+        Assert.Equal("roles.not_found", problem.Code);
+        Assert.Equal("There is no role 7.", problem.Message);
+        Assert.Equal(404, problem.ResponseStatusCode);
+    }
+
+
+
+    private sealed class ProblemHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
+            {
+                Content = new StringContent("""{ "title": "There is no role 7.", "status": 404, "code": "roles.not_found", "severity": "warning" }""", Encoding.UTF8, "application/problem+json"),
+            });
+        }
     }
 
 

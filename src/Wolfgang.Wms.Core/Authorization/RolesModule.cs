@@ -98,6 +98,7 @@ public static class RolesModule
             })
             .RequirePermission(Write)
             .WithName("UpdateRole")
+            .ChecksIfMatch(required: true)
             .WithSummary("Replaces a role's name, description and permissions; If-Match required; built-in roles are read-only.")
             .Produces<RoleInfo>();
         app.MapPost(RoleRoute + "/copy", async (HttpContext http, long roleId, CopyRoleRequest body, IRoles roles, CancellationToken cancellationToken) =>

@@ -39,6 +39,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Settings.Item.Item.Item
         /// <returns>A <see cref="global::Wolfgang.Wms.Client.Generated.Models.SettingValue"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.SettingValue?> DeleteAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -49,7 +50,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Settings.Item.Item.Item
         {
 #endif
             var requestInfo = ToDeleteRequestInformation(requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.SettingValue>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.SettingValue.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.SettingValue>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.SettingValue.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// One setting at a scope; the ETag is the stored row&apos;s version.
@@ -57,6 +62,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Settings.Item.Item.Item
         /// <returns>A <see cref="global::Wolfgang.Wms.Client.Generated.Models.SettingValue"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.SettingValue?> GetAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -67,7 +73,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Settings.Item.Item.Item
         {
 #endif
             var requestInfo = ToGetRequestInformation(requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.SettingValue>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.SettingValue.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.SettingValue>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.SettingValue.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Configures a setting at a scope: a value, or a cascade mode (per_site, per_zone, per_sku); both null resets. If-Match required when a row exists.
@@ -76,6 +86,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Settings.Item.Item.Item
         /// <param name="body">Body of `PUT /settings/{scope}/{id}/{key}` (E6.3, E7.2): a value as stored text, or a cascade mode (`per_site`, `per_zone`, `per_sku`) that delegates the decision downward. Both null resets the scope to inherit (the same as `DELETE`); mode `value` alone does the same.</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.SettingValue?> PutAsync(global::Wolfgang.Wms.Client.Generated.Models.SetSettingRequest body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -87,7 +98,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Settings.Item.Item.Item
 #endif
             if(ReferenceEquals(body, null)) throw new ArgumentNullException(nameof(body));
             var requestInfo = ToPutRequestInformation(body, requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.SettingValue>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.SettingValue.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.SettingValue>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.SettingValue.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Removes the configured value at a scope so it inherits again; If-Match required when a row exists.

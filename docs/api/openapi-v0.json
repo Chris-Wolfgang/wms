@@ -23,6 +23,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -44,6 +54,16 @@
                   "items": {
                     "$ref": "#/components/schemas/SettingDescriptor"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -88,6 +108,16 @@
                   "items": {
                     "$ref": "#/components/schemas/SettingValue"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -140,6 +170,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       },
@@ -175,6 +215,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag the change is based on, needed once a row is stored: 428 without it, 412 when the row has changed since.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -194,6 +242,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettingValue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -232,6 +290,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag the change is based on, needed once a row is stored: 428 without it, 412 when the row has changed since.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -241,6 +307,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettingValue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -268,6 +344,16 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -282,6 +368,16 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -300,6 +396,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -327,6 +433,16 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -351,6 +467,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -372,6 +498,16 @@
                   "items": {
                     "$ref": "#/components/schemas/AuthProviderInfo"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -406,6 +542,16 @@
         "responses": {
           "302": {
             "description": "Found"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -437,6 +583,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -458,6 +614,16 @@
                   "items": {
                     "$ref": "#/components/schemas/RoleInfo"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -487,6 +653,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -526,6 +702,16 @@
           },
           "304": {
             "description": "Not Modified"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       },
@@ -544,6 +730,15 @@
               "pattern": "^-?(?:0|[1-9]\\d*)$",
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The ETag the change is based on: 428 without it, 412 when the row has changed since.",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -564,6 +759,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -591,6 +796,16 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -634,6 +849,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -667,6 +892,16 @@
                   "items": {
                     "$ref": "#/components/schemas/RoleAssignmentInfo"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
                 }
               }
             }
@@ -711,6 +946,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -737,6 +982,16 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "default": {
+            "description": "The request failed; the code says why.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -744,6 +999,42 @@
   },
   "components": {
     "schemas": {
+      "ApiProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The page that explains the error."
+          },
+          "title": {
+            "type": "string",
+            "description": "What went wrong, in English.",
+            "x-ms-primary-error-message": true
+          },
+          "status": {
+            "type": "integer",
+            "description": "The HTTP status.",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string",
+            "description": "What went wrong in this occurrence."
+          },
+          "code": {
+            "type": "string",
+            "description": "The stable error code to act on or translate, e.g. auth.locked_out."
+          },
+          "severity": {
+            "type": "string",
+            "description": "info, warning or error."
+          },
+          "traceId": {
+            "type": "string",
+            "description": "Identifies the request in the server\u0027s log."
+          }
+        },
+        "description": "A failed request (RFC 9457). A failure outside the product\u0027s own codes has no code or severity."
+      },
       "AssignRoleRequest": {
         "required": [
           "roleId"

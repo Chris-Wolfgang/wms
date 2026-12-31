@@ -148,7 +148,7 @@ public static class SettingsModule
     /// <summary>
     /// A mode delegates (E7.2); otherwise the value is written or, when null, the scope is reset.
     /// </summary>
-    /// <exception cref="SettingException">The mode is not a cascade mode, or the key is not registered.</exception>
+    /// <exception cref="SettingException">The mode is not a cascade mode, a value came with a mode that delegates it, or the key is not registered.</exception>
     private static Task<SettingValue> ApplyAsync(SetSettingRequest body, string key, SettingScopeRef scope, long? expectedRowVersion, ISettings settings, SettingRegistry registry, string user, CancellationToken cancellationToken)
     {
         if (body.Mode is null)
@@ -159,6 +159,12 @@ public static class SettingsModule
         if (!CascadeModeExtensions.TryParseMode(body.Mode, out var mode))
         {
             throw new SettingException(SettingErrorCodes.ModeNotAllowed, $"'{body.Mode}' is not a cascade mode (value, per_site, per_zone, per_sku).", key, body.Mode, scope.Type.StoredName());
+        }
+
+        if (mode != CascadeMode.Value && body.Value is not null)
+        {
+            var reason = $"The mode '{body.Mode}' leaves the value to the scopes below; send either that mode or a value.";
+            throw new SettingException(SettingErrorCodes.InvalidValue, reason, reason);
         }
 
         if (!registry.TryGet(key, out var registered))

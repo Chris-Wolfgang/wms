@@ -123,7 +123,7 @@ public static class RolesModule
             .WithName("ListUserRoles")
             .WithSummary("A user's role assignments, active and expired.");
         app.MapPost(UserRolesRoute, async (HttpContext http, long userId, AssignRoleRequest body, IRoles roles, CancellationToken cancellationToken) =>
-                TypedResults.Created(string.Empty, await roles.AssignAsync(userId, Required(body).RoleId, body.SiteId, body.ExpiresAt, User(http), cancellationToken).ConfigureAwait(false)))
+                Created(await roles.AssignAsync(userId, Required(body).RoleId, body.SiteId, body.ExpiresAt, User(http), cancellationToken).ConfigureAwait(false)))
             .RequirePermission(Write)
             .WithName("AssignRole")
             .WithSummary("Assigns a role everywhere (no site) or at one site, optionally until a date.")
@@ -149,10 +149,20 @@ public static class RolesModule
 
 
 
+    /// <summary>
+    /// The new assignment; its address is the one that removes it.
+    /// </summary>
+    private static IResult Created(RoleAssignmentInfo assignment)
+    {
+        return TypedResults.CreatedAtRoute(assignment, "UnassignRole", new RouteValueDictionary { ["assignmentId"] = assignment.Id });
+    }
+
+
+
     private static IResult WithEtag(HttpContext http, RoleInfo role, int statusCode = StatusCodes.Status200OK)
     {
         http.Response.Headers.ETag = role.Etag;
-        return statusCode == StatusCodes.Status201Created ? TypedResults.Created(string.Empty, role) : TypedResults.Ok(role);
+        return statusCode == StatusCodes.Status201Created ? TypedResults.CreatedAtRoute(role, "GetRole", new RouteValueDictionary { ["roleId"] = role.Id }) : TypedResults.Ok(role);
     }
 
 

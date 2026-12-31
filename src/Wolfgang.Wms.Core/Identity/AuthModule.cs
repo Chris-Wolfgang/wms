@@ -70,7 +70,7 @@ public static class AuthModule
         .WithEndpoints(MapEndpoints)
         .WithSettings(AuthSettings.All)
         .WithPermissions(Providers.AuthProviderEndpoints.Manage)
-        .WithErrorCodes(AuthErrorCodes.InvalidCredentials, AuthErrorCodes.LockedOut, AuthErrorCodes.Disabled, AuthErrorCodes.IntegrityFailure, AuthErrorCodes.ProviderNotEnabled, AuthErrorCodes.NotSignedIn, AuthErrorCodes.Forbidden, AuthErrorCodes.PasswordChangeRequired, AuthErrorCodes.PasswordRejected, AuthErrorCodes.Unavailable);
+        .WithErrorCodes(AuthErrorCodes.InvalidCredentials, AuthErrorCodes.LockedOut, AuthErrorCodes.TooManyAttempts, AuthErrorCodes.Disabled, AuthErrorCodes.IntegrityFailure, AuthErrorCodes.ProviderNotEnabled, AuthErrorCodes.NotSignedIn, AuthErrorCodes.Forbidden, AuthErrorCodes.PasswordChangeRequired, AuthErrorCodes.PasswordRejected, AuthErrorCodes.Unavailable);
 
 
 
@@ -88,6 +88,7 @@ public static class AuthModule
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = RejectAsync;
             options.AddPolicy(LoginRateLimit, context => RateLimitPartition.GetFixedWindowLimiter
             (
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -122,6 +123,18 @@ public static class AuthModule
         app.UseAuthorization();
         app.Use(RequirePasswordChangeAsync);
         return app;
+    }
+
+
+
+    private static async ValueTask RejectAsync(OnRejectedContext context, CancellationToken cancellationToken)
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(wait.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        await ApiProblems.Problem(AuthErrorCodes.TooManyAttempts).ExecuteAsync(context.HttpContext).ConfigureAwait(false);
     }
 
 

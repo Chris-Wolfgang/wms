@@ -69,7 +69,23 @@ public sealed class RolesTests
 
         var roles = await AssertBuiltInRolesAsync(client, app.Services);
         var custom = await AssertRoleManagementAsync(client, roles);
+        await AssertStaleRoleVersionIsRefusedAsync(app.Services, custom);
         await AssertAssignmentsAsync(client, app, roles, custom);
+    }
+
+
+
+    /// <summary>
+    /// The version the caller read reaches the store, so a write that landed after the endpoint's check is not
+    /// overwritten.
+    /// </summary>
+    private static async Task AssertStaleRoleVersionIsRefusedAsync(IServiceProvider services, RoleInfo role)
+    {
+        using var scope = services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IRoles>();
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => store.UpdateAsync(role.Id, role.RowVersion - 1, new RoleDraft("Overwritten", "x", []), "me", CancellationToken.None));
+        Assert.Equal(role.Name, (await store.FindAsync(role.Id, CancellationToken.None)).Name);
     }
 
 

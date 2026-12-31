@@ -81,6 +81,36 @@ public sealed class EfSettingsTests
         await AssertTypedAccessAndCacheAsync(app.Services);
         await AssertCascadeModesAsync(client);
         await AssertPopulateAsync(app.Services);
+        await AssertStaleVersionsAreRefusedAsync(app.Services);
+    }
+
+
+
+    /// <summary>
+    /// The version the caller read is checked against the stored row, not the cached snapshot: a write, a mode and a
+    /// reset carrying an older one are refused and change nothing.
+    /// </summary>
+    private static async Task AssertStaleVersionsAreRefusedAsync(IServiceProvider services)
+    {
+        var scopeRef = SettingScopeRef.Site(9);
+        var read = await InScopeAsync(services, settings => settings.FindAsync(LeaseTimeout.Name, scopeRef, CancellationToken.None));
+        await InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, scopeRef, "00:42:00", read.RowVersion, "first", CancellationToken.None));
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, scopeRef, "00:43:00", read.RowVersion, "second", CancellationToken.None)));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, scopeRef, text: null, read.RowVersion, "second", CancellationToken.None)));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetModeAsync(LeaseTimeout, scopeRef, CascadeMode.PerZone, read.RowVersion, "second", CancellationToken.None)));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, SettingScopeRef.Site(77), "00:43:00", read.RowVersion, "second", CancellationToken.None)));   // no row at all
+
+        var stored = await InScopeAsync(services, settings => settings.FindAsync(LeaseTimeout.Name, scopeRef, CancellationToken.None));
+        Assert.Equal(("00:42:00", "first"), (stored.ConfiguredValue, stored.UpdatedBy));
+    }
+
+
+
+    private static async Task<SettingValue> InScopeAsync(IServiceProvider services, Func<ISettings, Task<SettingValue>> action)
+    {
+        using var scope = services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<ISettings>());
     }
 
 
@@ -149,9 +179,9 @@ public sealed class EfSettingsTests
         Assert.Null(values.Single(v => string.Equals(v.Name, "sample.password", StringComparison.Ordinal)).RowVersion);
         Assert.Equal("creator", values.Single(v => string.Equals(v.Name, "sample.level", StringComparison.Ordinal)).UpdatedBy);
         await Assert.ThrowsAsync<ArgumentException>(() => settings.PopulateAsync(SettingScopeRef.Site(9), " ", CancellationToken.None));
-        var mode = await Assert.ThrowsAsync<SettingException>(() => settings.SetModeAsync(Password, SettingScopeRef.Organization, CascadeMode.PerSite, "creator", CancellationToken.None));
+        var mode = await Assert.ThrowsAsync<SettingException>(() => settings.SetModeAsync(Password, SettingScopeRef.Organization, CascadeMode.PerSite, expectedRowVersion: null, "creator", CancellationToken.None));
         Assert.Equal(SettingErrorCodes.ModeNotAllowed, mode.Code);
-        await Assert.ThrowsAsync<ArgumentException>(() => settings.SetModeAsync(LeaseTimeout, SettingScopeRef.Organization, CascadeMode.PerSite, " ", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => settings.SetModeAsync(LeaseTimeout, SettingScopeRef.Organization, CascadeMode.PerSite, expectedRowVersion: null, " ", CancellationToken.None));
     }
 
 

@@ -88,7 +88,7 @@ public static class RolesModule
             {
                 var current = await roles.FindAsync(roleId, cancellationToken).ConfigureAwait(false);
                 return Preconditions.RequireIfMatch(http.Request, EntityTag.FromRowVersion((ulong)current.RowVersion))
-                    ?? WithEtag(http, await roles.UpdateAsync(roleId, Required(body), User(http), cancellationToken).ConfigureAwait(false));
+                    ?? WithEtag(http, await roles.UpdateAsync(roleId, current.RowVersion, Required(body), User(http), cancellationToken).ConfigureAwait(false));
             })
             .RequirePermission(Write)
             .WithName("UpdateRole")

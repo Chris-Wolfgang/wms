@@ -78,13 +78,18 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task<RoleInfo> UpdateAsync(long roleId, RoleDraft draft, string updatedBy, CancellationToken cancellationToken)
+    public async Task<RoleInfo> UpdateAsync(long roleId, long expectedRowVersion, RoleDraft draft, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
 
         var role = await RequireRoleAsync(roleId, track: true, cancellationToken).ConfigureAwait(false);
         RequireEditable(role);
+        if (role.RowVersion != expectedRowVersion)
+        {
+            throw new DbUpdateConcurrencyException($"Role {roleId} changed after its version was checked.");   // the same 412 as a lost save
+        }
+
         Validate(draft);
         await RequireNameFreeAsync(draft.Name, roleId, cancellationToken).ConfigureAwait(false);
         role.Name = draft.Name.Trim();

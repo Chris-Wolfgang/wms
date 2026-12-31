@@ -51,7 +51,7 @@ public sealed class RolesUnitTests
         await AssertUnavailableAsync(() => roles.ListAsync(CancellationToken.None));
         await AssertUnavailableAsync(() => roles.FindAsync(1, CancellationToken.None));
         await AssertUnavailableAsync(() => roles.CreateAsync(new RoleDraft("x", "y", []), "me", CancellationToken.None));
-        await AssertUnavailableAsync(() => roles.UpdateAsync(1, new RoleDraft("x", "y", []), "me", CancellationToken.None));
+        await AssertUnavailableAsync(() => roles.UpdateAsync(1, 0, new RoleDraft("x", "y", []), "me", CancellationToken.None));
         await AssertUnavailableAsync(() => roles.CopyAsync(1, "x", "me", CancellationToken.None));
         await AssertUnavailableAsync(() => roles.DeleteAsync(1, "me", CancellationToken.None));
         await AssertUnavailableAsync(() => roles.AssignmentsOfAsync(1, CancellationToken.None));

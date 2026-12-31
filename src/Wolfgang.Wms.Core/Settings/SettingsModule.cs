@@ -122,8 +122,9 @@ public static class SettingsModule
             {
                 ArgumentNullException.ThrowIfNull(body);
                 var scope = ParseScope(scopeType, scopeId);
-                return await RequireCurrentAsync(http, key, scope, settings, cancellationToken).ConfigureAwait(false)
-                    ?? WithEtag(http, await ApplyAsync(body, key, scope, settings, registry, User(http), cancellationToken).ConfigureAwait(false));
+                var current = await RequireCurrentAsync(http, key, scope, settings, cancellationToken).ConfigureAwait(false);
+                return current.Refusal
+                    ?? WithEtag(http, await ApplyAsync(body, key, scope, current.RowVersion, settings, registry, User(http), cancellationToken).ConfigureAwait(false));
             })
             .RequirePermission(SettingsPermissions.Write)
             .WithName("SetSetting")
@@ -132,8 +133,9 @@ public static class SettingsModule
         app.MapDelete(ValueRoute, async (HttpContext http, string scopeType, long scopeId, string key, ISettings settings, CancellationToken cancellationToken) =>
             {
                 var scope = ParseScope(scopeType, scopeId);
-                return await RequireCurrentAsync(http, key, scope, settings, cancellationToken).ConfigureAwait(false)
-                    ?? WithEtag(http, await settings.SetTextAsync(key, scope, text: null, User(http), cancellationToken).ConfigureAwait(false));
+                var current = await RequireCurrentAsync(http, key, scope, settings, cancellationToken).ConfigureAwait(false);
+                return current.Refusal
+                    ?? WithEtag(http, await settings.SetTextAsync(key, scope, text: null, current.RowVersion, User(http), cancellationToken).ConfigureAwait(false));
             })
             .RequirePermission(SettingsPermissions.Write)
             .WithName("ResetSetting")
@@ -147,11 +149,11 @@ public static class SettingsModule
     /// A mode delegates (E7.2); otherwise the value is written or, when null, the scope is reset.
     /// </summary>
     /// <exception cref="SettingException">The mode is not a cascade mode, or the key is not registered.</exception>
-    private static Task<SettingValue> ApplyAsync(SetSettingRequest body, string key, SettingScopeRef scope, ISettings settings, SettingRegistry registry, string user, CancellationToken cancellationToken)
+    private static Task<SettingValue> ApplyAsync(SetSettingRequest body, string key, SettingScopeRef scope, long? expectedRowVersion, ISettings settings, SettingRegistry registry, string user, CancellationToken cancellationToken)
     {
         if (body.Mode is null)
         {
-            return settings.SetTextAsync(key, scope, body.Value, user, cancellationToken);
+            return settings.SetTextAsync(key, scope, body.Value, expectedRowVersion, user, cancellationToken);
         }
 
         if (!CascadeModeExtensions.TryParseMode(body.Mode, out var mode))
@@ -165,16 +167,22 @@ public static class SettingsModule
         }
 
         return mode == CascadeMode.Value && body.Value is not null
-            ? settings.SetTextAsync(key, scope, body.Value, user, cancellationToken)
-            : settings.SetModeAsync(registered, scope, mode, user, cancellationToken);
+            ? settings.SetTextAsync(key, scope, body.Value, expectedRowVersion, user, cancellationToken)
+            : settings.SetModeAsync(registered, scope, mode, expectedRowVersion, user, cancellationToken);
     }
 
 
 
-    private static async Task<IResult?> RequireCurrentAsync(HttpContext http, string key, SettingScopeRef scope, ISettings settings, CancellationToken cancellationToken)
+    /// <summary>
+    /// The refusal when the request's <c>If-Match</c> does not name the stored row's version, and that version. The
+    /// write passes the version on, because the row can change after this read (and the read may be a cached one).
+    /// </summary>
+    private static async Task<(IResult? Refusal, long? RowVersion)> RequireCurrentAsync(HttpContext http, string key, SettingScopeRef scope, ISettings settings, CancellationToken cancellationToken)
     {
         var current = await settings.FindAsync(key, scope, cancellationToken).ConfigureAwait(false);
-        return current.RowVersion is > 0 ? Preconditions.RequireIfMatch(http.Request, EntityTag.FromRowVersion((ulong)current.RowVersion.Value)) : null;
+        return current.RowVersion is > 0
+            ? (Preconditions.RequireIfMatch(http.Request, EntityTag.FromRowVersion((ulong)current.RowVersion.Value)), current.RowVersion)
+            : (null, null);
     }
 
 

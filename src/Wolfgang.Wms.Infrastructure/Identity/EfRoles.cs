@@ -17,6 +17,18 @@ namespace Wolfgang.Wms.Infrastructure.Identity;
 public sealed class EfRoles : IRoles
 {
     private const string Wildcard = PermissionClaims.Wildcard;
+    /// <summary>The unique index on the normalized role name.</summary>
+    private const string NameIndex = "ux_role_name_normalized";
+
+    /// <summary>The unique index on the built-in roles' key.</summary>
+    private const string BuiltInKeyIndex = "ux_role_built_in_key";
+
+    /// <summary>The unique index on a user's role held everywhere.</summary>
+    private const string EverywhereIndex = "ux_user_role_user_id_role_id";
+
+    /// <summary>The unique index on a user's role held at a site.</summary>
+    private const string SiteIndex = "ux_user_role_user_id_role_id_site_id";
+
     private readonly WmsDbContext _context;
     private readonly PermissionCatalog _catalog;
     private readonly TimeProvider _timeProvider;
@@ -71,20 +83,25 @@ public sealed class EfRoles : IRoles
         var role = new Role { Name = draft.Name.Trim(), NameNormalized = Normalize(draft.Name), Description = draft.Description.Trim(), UpdatedBy = updatedBy, UpdatedAt = _timeProvider.GetUtcNow() };
         Replace(role, draft.Permissions);
         await _context.Set<Role>().AddAsync(role, cancellationToken).ConfigureAwait(false);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await SaveNamedAsync(draft.Name, cancellationToken).ConfigureAwait(false);
         return View(role);
     }
 
 
 
     /// <inheritdoc/>
-    public async Task<RoleInfo> UpdateAsync(long roleId, RoleDraft draft, string updatedBy, CancellationToken cancellationToken)
+    public async Task<RoleInfo> UpdateAsync(long roleId, long expectedRowVersion, RoleDraft draft, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
 
         var role = await RequireRoleAsync(roleId, track: true, cancellationToken).ConfigureAwait(false);
         RequireEditable(role);
+        if (role.RowVersion != expectedRowVersion)
+        {
+            throw new DbUpdateConcurrencyException($"Role {roleId} changed after its version was checked.");   // the same 412 as a lost save
+        }
+
         Validate(draft);
         await RequireNameFreeAsync(draft.Name, roleId, cancellationToken).ConfigureAwait(false);
         role.Name = draft.Name.Trim();
@@ -93,7 +110,7 @@ public sealed class EfRoles : IRoles
         role.UpdatedBy = updatedBy;
         role.UpdatedAt = _timeProvider.GetUtcNow();
         Replace(role, draft.Permissions);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await SaveNamedAsync(draft.Name, cancellationToken).ConfigureAwait(false);
         return View(role);
     }
 
@@ -115,10 +132,16 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task DeleteAsync(long roleId, string updatedBy, CancellationToken cancellationToken)
+    public Task DeleteAsync(long roleId, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
+        return SaveRetry.RunAsync(_context, () => DeleteOnceAsync(roleId, cancellationToken));   // a user signing in at this moment writes the row the revocation writes
+    }
 
+
+
+    private async Task<int> DeleteOnceAsync(long roleId, CancellationToken cancellationToken)
+    {
         var role = await RequireRoleAsync(roleId, track: true, cancellationToken).ConfigureAwait(false);
         RequireEditable(role);
         var assignments = await _context.Set<UserRole>().Where(a => a.RoleId == roleId).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -131,7 +154,7 @@ public sealed class EfRoles : IRoles
         _context.Set<UserRole>().RemoveRange(assignments);
         _context.Set<RolePermission>().RemoveRange(role.Permissions);
         _context.Set<Role>().Remove(role);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -147,10 +170,17 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task<RoleAssignmentInfo> AssignAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
+    public Task<RoleAssignmentInfo> AssignAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
+        // Two requests assigning the same role at the same scope: the second one replaces the first one's row.
+        return SaveRetry.RunAsync(_context, () => AssignOnceAsync(userId, roleId, siteId, expiresAt, updatedBy, cancellationToken), EverywhereIndex, SiteIndex);
+    }
 
+
+
+    private async Task<RoleAssignmentInfo> AssignOnceAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
+    {
         if (!await _context.Users.AnyAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false))
         {
             throw new AuthException(RoleErrorCodes.UserNotFound, $"User {userId} does not exist.", userId);
@@ -177,15 +207,21 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task UnassignAsync(long assignmentId, string updatedBy, CancellationToken cancellationToken)
+    public Task UnassignAsync(long assignmentId, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
+        return SaveRetry.RunAsync(_context, () => UnassignOnceAsync(assignmentId, cancellationToken));
+    }
 
+
+
+    private async Task<int> UnassignOnceAsync(long assignmentId, CancellationToken cancellationToken)
+    {
         var assignment = await _context.Set<UserRole>().SingleOrDefaultAsync(a => a.Id == assignmentId, cancellationToken).ConfigureAwait(false)
             ?? throw new AuthException(RoleErrorCodes.AssignmentNotFound, $"Assignment {assignmentId} does not exist.", assignmentId);
         _context.Set<UserRole>().Remove(assignment);
         await RevokeSessionsAsync(assignment.UserId, _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -219,10 +255,18 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task<int> EnsureBuiltInAsync(PermissionCatalog catalog, CancellationToken cancellationToken)
+    public Task<int> EnsureBuiltInAsync(PermissionCatalog catalog, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(catalog);
 
+        // Every API instance runs this at startup: the loser of a race finds the winner's roles and assignments.
+        return SaveRetry.RunAsync(_context, () => EnsureBuiltInOnceAsync(catalog, cancellationToken), NameIndex, BuiltInKeyIndex, EverywhereIndex);
+    }
+
+
+
+    private async Task<int> EnsureBuiltInOnceAsync(PermissionCatalog catalog, CancellationToken cancellationToken)
+    {
         var existing = await _context.Set<Role>().Include(r => r.Permissions).Where(r => r.BuiltInKey != null).ToListAsync(cancellationToken).ConfigureAwait(false);
         var failed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var candidate in existing)
@@ -358,8 +402,34 @@ public sealed class EfRoles : IRoles
         var normalized = Normalize(name);
         if (await _context.Set<Role>().AnyAsync(r => r.NameNormalized == normalized && r.Id != exceptRoleId, cancellationToken).ConfigureAwait(false))
         {
-            throw new AuthException(RoleErrorCodes.RoleNameTaken, $"A role named '{name.Trim()}' already exists.", name.Trim());
+            throw NameTaken(name);
         }
+    }
+
+
+
+    /// <summary>
+    /// Saves, reporting the loser of a race on the name as the conflict <see cref="RequireNameFreeAsync"/> would have
+    /// reported had it come second.
+    /// </summary>
+    /// <exception cref="AuthException">Another writer took the name first.</exception>
+    private async Task SaveNamedAsync(string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException exception) when (UniqueIndexViolation.Is(exception, NameIndex))
+        {
+            throw NameTaken(name);
+        }
+    }
+
+
+
+    private static AuthException NameTaken(string name)
+    {
+        return new AuthException(RoleErrorCodes.RoleNameTaken, $"A role named '{name.Trim()}' already exists.", name.Trim());
     }
 
 

@@ -179,6 +179,27 @@ public sealed class ConsoleMarkupTests : IDisposable
 
 
     [Fact]
+    public void Navigating_to_another_page_of_the_workspace_leaves_the_failed_screen_behind()
+    {
+        _context.Services.AddSingleton<IWorkspaceAccess>(new FixedAccess(WorkspaceAccessResult.Allowed));
+
+        var cut = _context.Render<global::Wolfgang.Wms.Web.Configure.ConfigureLayout>(parameters => parameters.Add(layout => layout.Body, builder =>
+        {
+            builder.OpenComponent<FailingScreen>(0);
+            builder.AddComponentParameter(1, nameof(FailingScreen.Attempts), new FailingScreen.Counter());
+            builder.CloseComponent();
+        }));
+        var failed = cut.FindAll(".workspace-error").Count;
+        cut.Render(parameters => parameters.Add(layout => layout.Body, builder => builder.AddMarkupContent(0, "<p class=\"next-page\">⟦next.page⟧</p>")));
+        cut.WaitForElement(".next-page");
+
+        Assert.Equal(1, failed);
+        Assert.Empty(cut.FindAll(".workspace-error"));
+    }
+
+
+
+    [Fact]
     public void The_check_catches_a_literal()
     {
         var nodes = _context.Render<LiteralSample>().Nodes;

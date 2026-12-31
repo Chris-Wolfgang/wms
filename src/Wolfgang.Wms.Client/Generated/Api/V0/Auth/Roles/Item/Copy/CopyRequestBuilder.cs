@@ -40,6 +40,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item.Copy
         /// <param name="body">Body of `POST /auth/roles/{id}/copy` (E10.2).</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo?> PostAsync(global::Wolfgang.Wms.Client.Generated.Models.CopyRoleRequest body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -51,7 +52,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles.Item.Copy
 #endif
             if(ReferenceEquals(body, null)) throw new ArgumentNullException(nameof(body));
             var requestInfo = ToPostRequestInformation(body, requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Creates an editable copy of a role (the way to customise a built-in one).

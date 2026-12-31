@@ -10,7 +10,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
+using Wolfgang.AuditTrail.Entities;
 using Wolfgang.Wms.Core.Api;
 using Wolfgang.Wms.Core.Http;
 using Wolfgang.Wms.Core.Identity;
@@ -76,11 +78,57 @@ public sealed class EfSettingsTests
         Assert.NotEmpty(await TestSessions.SignInAsAdministratorAsync(client));   // a second sign-in after the password change takes the other path
 
         var etag = await AssertFirstWriteAndPreconditionsAsync(client);
+        await AssertTheAuditNamesTheSignedInUserAsync(app.Services);
         await AssertInheritanceAndShieldingAsync(client, etag);
         await AssertValidationAndSecretsAsync(client);
         await AssertTypedAccessAndCacheAsync(app.Services);
         await AssertCascadeModesAsync(client);
         await AssertPopulateAsync(app.Services);
+        await AssertStaleVersionsAreRefusedAsync(app.Services);
+    }
+
+
+
+    /// <summary>
+    /// A write through a signed-in request is audited as made by the host for that user.
+    /// </summary>
+    private static async Task AssertTheAuditNamesTheSignedInUserAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var host = scope.ServiceProvider.GetRequiredService<IHostEnvironment>().ApplicationName;
+        var headers = await scope.ServiceProvider.GetRequiredService<WmsDbContext>().Set<AuditHeader>().Where(h => h.EntityTable.Contains("setting")).ToListAsync();
+
+        Assert.NotEmpty(headers);
+        Assert.All(headers, header => Assert.Equal((host, "admin"), (header.UserId, header.OnBehalfOfUserId)));
+    }
+
+
+
+    /// <summary>
+    /// The version the caller read is checked against the stored row, not the cached snapshot: a write, a mode and a
+    /// reset carrying an older one are refused and change nothing.
+    /// </summary>
+    private static async Task AssertStaleVersionsAreRefusedAsync(IServiceProvider services)
+    {
+        var scopeRef = SettingScopeRef.Site(9);
+        var read = await InScopeAsync(services, settings => settings.FindAsync(LeaseTimeout.Name, scopeRef, CancellationToken.None));
+        await InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, scopeRef, "00:42:00", read.RowVersion, "first", CancellationToken.None));
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, scopeRef, "00:43:00", read.RowVersion, "second", CancellationToken.None)));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, scopeRef, text: null, read.RowVersion, "second", CancellationToken.None)));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetModeAsync(LeaseTimeout, scopeRef, CascadeMode.PerZone, read.RowVersion, "second", CancellationToken.None)));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => InScopeAsync(services, settings => settings.SetTextAsync(LeaseTimeout.Name, SettingScopeRef.Site(77), "00:43:00", read.RowVersion, "second", CancellationToken.None)));   // no row at all
+
+        var stored = await InScopeAsync(services, settings => settings.FindAsync(LeaseTimeout.Name, scopeRef, CancellationToken.None));
+        Assert.Equal(("00:42:00", "first"), (stored.ConfiguredValue, stored.UpdatedBy));
+    }
+
+
+
+    private static async Task<SettingValue> InScopeAsync(IServiceProvider services, Func<ISettings, Task<SettingValue>> action)
+    {
+        using var scope = services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<ISettings>());
     }
 
 
@@ -149,9 +197,9 @@ public sealed class EfSettingsTests
         Assert.Null(values.Single(v => string.Equals(v.Name, "sample.password", StringComparison.Ordinal)).RowVersion);
         Assert.Equal("creator", values.Single(v => string.Equals(v.Name, "sample.level", StringComparison.Ordinal)).UpdatedBy);
         await Assert.ThrowsAsync<ArgumentException>(() => settings.PopulateAsync(SettingScopeRef.Site(9), " ", CancellationToken.None));
-        var mode = await Assert.ThrowsAsync<SettingException>(() => settings.SetModeAsync(Password, SettingScopeRef.Organization, CascadeMode.PerSite, "creator", CancellationToken.None));
+        var mode = await Assert.ThrowsAsync<SettingException>(() => settings.SetModeAsync(Password, SettingScopeRef.Organization, CascadeMode.PerSite, expectedRowVersion: null, "creator", CancellationToken.None));
         Assert.Equal(SettingErrorCodes.ModeNotAllowed, mode.Code);
-        await Assert.ThrowsAsync<ArgumentException>(() => settings.SetModeAsync(LeaseTimeout, SettingScopeRef.Organization, CascadeMode.PerSite, " ", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => settings.SetModeAsync(LeaseTimeout, SettingScopeRef.Organization, CascadeMode.PerSite, expectedRowVersion: null, " ", CancellationToken.None));
     }
 
 

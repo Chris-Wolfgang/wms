@@ -508,6 +508,11 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                     b.HasIndex("RowVersion")
                         .HasDatabaseName("ix_user_role_row_version");
 
+                    b.HasIndex("UserId", "RoleId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_user_role_user_id_role_id")
+                        .HasFilter("site_id IS NULL");
+
                     b.HasIndex("UserId", "RoleId", "SiteId")
                         .IsUnique()
                         .HasDatabaseName("ux_user_role_user_id_role_id_site_id")

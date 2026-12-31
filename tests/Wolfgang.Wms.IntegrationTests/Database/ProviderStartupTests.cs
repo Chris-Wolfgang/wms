@@ -4,7 +4,6 @@ using System.Net;
 using System.Text.Json;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Testcontainers.MsSql;
 using Testcontainers.PostgreSql;
 
 namespace Wolfgang.Wms.IntegrationTests.Database;
@@ -46,12 +45,18 @@ public sealed class ProviderStartupTests : IClassFixture<WebApplicationFactory<P
     [DockerFact]
     public async Task SqlServer_2025_Express_starts_and_migrates()
     {
-        await using var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest")
-            .WithEnvironment("MSSQL_PID", "Express")
-            .Build();
-        await container.StartAsync();
+        // Always a container: a configured instance (LocalDB on the Windows job) is not this engine.
+        await using var database = await SqlServerTestDatabase.StartInContainerAsync
+        (
+            "mcr.microsoft.com/mssql/server:2025-latest",
+            "wms_test_2025",
+            Guid.NewGuid().ToString("N"),
+            CancellationToken.None,
+            edition: "Express"
+        );
 
-        await AssertStartsAndMigratesAsync(container, "SqlServer", container.GetConnectionString(), trustServerCertificate: true);
+        Assert.True(database.Running);
+        await AssertStartsAndMigratesAsync(container: null, "SqlServer", database.ConnectionString, trustServerCertificate: true);
     }
 
 

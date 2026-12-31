@@ -60,7 +60,10 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>, IEntityT
         builder.Property(a => a.Signature).HasMaxLength(64);
         builder.HasOne(a => a.Role).WithMany().HasForeignKey(a => a.RoleId);
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.UserId);
-        // Serves: sign-in reading a user's assignments, and one row per role per scope.
+        // Serves: sign-in reading a user's assignments, and one row per role per site.
         builder.HasIndex(a => new { a.UserId, a.RoleId, a.SiteId }).IsUnique();
+        // Serves: one everywhere assignment per role. The index above does not refuse a second one: PostgreSQL counts
+        // nulls as distinct and SQL Server's index leaves them out.
+        builder.HasIndex(a => new { a.UserId, a.RoleId }).IsUnique().HasFilter("site_id IS NULL");
     }
 }

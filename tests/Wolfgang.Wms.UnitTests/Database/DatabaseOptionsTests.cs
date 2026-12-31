@@ -178,6 +178,21 @@ public sealed class DatabaseOptionsTests
 
 
 
+    [Theory]
+    [InlineData("SqlServer", "Server=db;Database=wms")]
+    [InlineData("PostgreSql", "Host=db;Database=wms")]
+    public void A_failed_save_is_never_replayed(string provider, string connectionString)
+    {
+        var builder = new DbContextOptionsBuilder<WmsDbContext>();
+        DatabaseServiceCollectionExtensions.Configure(builder, new DatabaseOptions { Provider = provider, ConnectionString = connectionString });
+        using var context = new WmsDbContext(builder.Options);
+
+        // The audited context accepts the entity changes before the audit rows are written: a replay would keep only the latter.
+        Assert.False(context.Database.CreateExecutionStrategy().RetriesOnFailure);
+    }
+
+
+
     private static ServiceProvider Build(string provider, string? connectionString)
     {
         var configuration = new ConfigurationBuilder()

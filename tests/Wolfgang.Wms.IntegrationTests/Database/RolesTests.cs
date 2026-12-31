@@ -69,7 +69,110 @@ public sealed class RolesTests
 
         var roles = await AssertBuiltInRolesAsync(client, app.Services);
         var custom = await AssertRoleManagementAsync(client, roles);
+        await AssertStaleRoleVersionIsRefusedAsync(app.Services, custom);
         await AssertAssignmentsAsync(client, app, roles, custom);
+        await AssertAnUnchangedRoleIsNotSentAgainAsync(client);
+        await AssertOneAssignmentPerScopeAsync(app.Services);
+        await AssertStartupSeedingMayRaceAsync(client, app.Services);
+    }
+
+
+
+    private static async Task AssertAnUnchangedRoleIsNotSentAgainAsync(HttpClient client)
+    {
+        using var created = await client.PostAsync(new Uri("/api/v0/auth/roles", UriKind.Relative), Body(new RoleDraft("Cached", "x", [])));
+        var role = (await created.Content.ReadFromJsonAsync<RoleInfo>(Json))!;
+        var path = new Uri($"/api/v0/auth/roles/{role.Id}", UriKind.Relative);
+
+        Assert.Equal(path.OriginalString, created.Headers.Location?.AbsolutePath);
+
+        using var full = await client.GetAsync(path);
+        using var conditional = new HttpRequestMessage(HttpMethod.Get, path);
+        conditional.Headers.TryAddWithoutValidation("If-None-Match", role.Etag);
+        using var unchanged = await client.SendAsync(conditional);
+
+        Assert.Equal(HttpStatusCode.OK, full.StatusCode);
+        Assert.Equal(role.Etag, full.Headers.ETag?.ToString());
+        Assert.True(full.Headers.CacheControl is { Private: true, NoCache: true });
+        Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+    }
+
+
+
+    /// <summary>
+    /// One row per role and scope, the everywhere scope (no site) included: assigning in parallel leaves one row that a
+    /// later assignment still finds, and the database itself refuses a second one.
+    /// </summary>
+    private static async Task AssertOneAssignmentPerScopeAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
+        var user = new User { UserName = "assignee", UserNameNormalized = "ASSIGNEE", DisplayName = "assignee" };   // not the signed-in one: assigning ends its sessions
+        await context.Users.AddAsync(user);
+        await context.SaveChangesAsync();
+        var userId = user.Id;
+        var role = await context.Set<Role>().AsNoTracking().FirstAsync(r => !context.Set<UserRole>().Any(a => a.RoleId == r.Id));
+
+        foreach (var siteId in new long?[] { null, 3 })
+        {
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SeedAsync(services, async provider =>
+            {
+                await provider.GetRequiredService<IRoles>().AssignAsync(userId, role.Id, siteId, expiresAt: null, "me", CancellationToken.None);
+                return 1;
+            })));
+            Assert.Equal(1, await context.Set<UserRole>().CountAsync(a => a.UserId == userId && a.RoleId == role.Id && a.SiteId == siteId));
+        }
+
+        await context.Set<UserRole>().AddAsync(new UserRole { UserId = userId, RoleId = role.Id, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "me" });
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+
+
+    /// <summary>
+    /// What every host does at startup, from several at once on an empty database: one administrator and one set of
+    /// built-in roles, and no caller fails. Racing for one new role name gives one 201 and otherwise the documented 409.
+    /// </summary>
+    private static async Task AssertStartupSeedingMayRaceAsync(HttpClient client, IServiceProvider services)
+    {
+        var names = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.PostAsync(new Uri("/api/v0/auth/roles", UriKind.Relative), Body(new RoleDraft("Raced", "x", [])))));
+        Assert.Equal(1, names.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(4, names.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+
+        using var scope = services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM core.user_role; DELETE FROM core.role_permission; DELETE FROM core.role; DELETE FROM core.\"user\";");
+
+        var accounts = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => SeedAsync(services, async provider => await provider.GetRequiredService<ILocalAccounts>().EnsureBootstrapAdminAsync("admin", CancellationToken.None) ? 1 : 0)));
+        var catalog = services.GetRequiredService<PermissionCatalog>();
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => SeedAsync(services, provider => provider.GetRequiredService<IRoles>().EnsureBuiltInAsync(catalog, CancellationToken.None))));
+
+        Assert.Equal(1, accounts.Sum());
+        Assert.Equal(1, await context.Users.CountAsync());
+        Assert.Equal(5, await context.Set<Role>().CountAsync());
+    }
+
+
+
+    private static async Task<int> SeedAsync(IServiceProvider services, Func<IServiceProvider, Task<int>> seed)
+    {
+        using var scope = services.CreateScope();
+        return await seed(scope.ServiceProvider);
+    }
+
+
+
+    /// <summary>
+    /// The version the caller read reaches the store, so a write that landed after the endpoint's check is not
+    /// overwritten.
+    /// </summary>
+    private static async Task AssertStaleRoleVersionIsRefusedAsync(IServiceProvider services, RoleInfo role)
+    {
+        using var scope = services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IRoles>();
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => store.UpdateAsync(role.Id, role.RowVersion - 1, new RoleDraft("Overwritten", "x", []), "me", CancellationToken.None));
+        Assert.Equal(role.Name, (await store.FindAsync(role.Id, CancellationToken.None)).Name);
     }
 
 
@@ -140,6 +243,7 @@ public sealed class RolesTests
         using var atSite = await client.PostAsync(new Uri($"/api/v0/auth/users/{userId}/roles", UriKind.Relative), Body(new AssignRoleRequest(custom.Id, SiteId: 3)));
         using var expired = await client.PostAsync(new Uri($"/api/v0/auth/users/{userId}/roles", UriKind.Relative), Body(new AssignRoleRequest(roles["Supervisor"].Id, SiteId: null, ExpiresAt: DateTimeOffset.UtcNow.AddMinutes(-1))));
         var assignment = (await atSite.Content.ReadFromJsonAsync<RoleAssignmentInfo>(Json))!;
+        Assert.EndsWith($"/{assignment.Id}", atSite.Headers.Location?.AbsolutePath, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, noSuchUser.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, noSuchRole.StatusCode);
         Assert.Equal(HttpStatusCode.Created, atSite.StatusCode);

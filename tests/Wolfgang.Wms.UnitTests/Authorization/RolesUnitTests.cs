@@ -51,7 +51,7 @@ public sealed class RolesUnitTests
         await AssertUnavailableAsync(() => roles.ListAsync(CancellationToken.None));
         await AssertUnavailableAsync(() => roles.FindAsync(1, CancellationToken.None));
         await AssertUnavailableAsync(() => roles.CreateAsync(new RoleDraft("x", "y", []), "me", CancellationToken.None));
-        await AssertUnavailableAsync(() => roles.UpdateAsync(1, new RoleDraft("x", "y", []), "me", CancellationToken.None));
+        await AssertUnavailableAsync(() => roles.UpdateAsync(1, 0, new RoleDraft("x", "y", []), "me", CancellationToken.None));
         await AssertUnavailableAsync(() => roles.CopyAsync(1, "x", "me", CancellationToken.None));
         await AssertUnavailableAsync(() => roles.DeleteAsync(1, "me", CancellationToken.None));
         await AssertUnavailableAsync(() => roles.AssignmentsOfAsync(1, CancellationToken.None));
@@ -95,6 +95,7 @@ public sealed class RolesUnitTests
         Assert.Contains("ux_role_name_normalized", role.GetIndexes().Select(i => i.GetDatabaseName()));
         Assert.Contains("ux_role_permission_role_id_permission_name", permission.GetIndexes().Select(i => i.GetDatabaseName()));
         Assert.Contains("ux_user_role_user_id_role_id_site_id", assignment.GetIndexes().Select(i => i.GetDatabaseName()));
+        Assert.Equal("site_id IS NULL", assignment.GetIndexes().Single(i => string.Equals(i.GetDatabaseName(), "ux_user_role_user_id_role_id", StringComparison.Ordinal)).GetFilter());
         Assert.Equal(["trg_role_row_version"], role.GetDeclaredTriggers().Select(t => t.ModelName));
         Assert.Equal(["trg_user_role_row_version"], assignment.GetDeclaredTriggers().Select(t => t.ModelName));
         Assert.Equal("ALICE", EfRoles.Normalize(" alice "));

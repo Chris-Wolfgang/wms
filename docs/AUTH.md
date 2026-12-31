@@ -8,13 +8,14 @@ A local account is a row of `core.user` with a password hash (ASP.NET Core Ident
 hash is never audited or logged). Sign-in is case-insensitive on the user name. After
 `auth.local.lockout_threshold` consecutive failures (default 5) the account is locked for
 `auth.local.lockout_duration` (default 15 minutes); a success resets the count. Every attempt is logged at
-Warning with its outcome, and the sign-in endpoint allows 20 attempts per address per minute before `429`.
+Warning with its outcome, and the sign-in endpoint allows 20 attempts per address per minute before `429`. A
+wrong current password in a password change counts as a failure too, and that endpoint shares the same limit.
 
 | Endpoint | Meaning |
 |----------|---------|
 | `POST /auth/local/login` `{ "userName", "password" }` | `200` and the session cookie; `401 auth.invalid_credentials` (unknown name and wrong password alike), `423 auth.locked_out` (with the time), `403 auth.disabled`, `503 auth.unavailable` before a database exists. |
-| `GET /auth/me` | `{ userId, userName, displayName, mustChangePassword, isLocalAdmin }`; `401 auth.not_signed_in` otherwise. |
-| `POST /auth/local/password` `{ "currentPassword", "newPassword" }` | `200` and a refreshed cookie; `400 auth.password_rejected` with the reason (wrong current password, shorter than 12 characters, the documented default). |
+| `GET /auth/me` | `{ userId, userName, displayName, mustChangePassword, isLocalAdmin, permissions }`; `401 auth.not_signed_in` otherwise. |
+| `POST /auth/local/password` `{ "currentPassword", "newPassword" }` | `200` and a refreshed cookie; `400 auth.password_rejected` with the reason (wrong current password, shorter than 12 characters, the documented default); `423 auth.locked_out` as at sign-in. |
 | `POST /auth/logout` | Ends the session. |
 
 The session is a cookie (`wms.session`, HttpOnly, SameSite=Lax) protected by the shared Data Protection key
@@ -74,8 +75,8 @@ lane's permissions (as those modules declare them), never settings or master dat
 | `DELETE /auth/assignments/{id}` | Removes an assignment. |
 
 Permissions are evaluated per site (E10.3): a user has an action at a site only if a role assigned to them
-*for that site* (or everywhere) grants it; holding a permission at site A never grants it at site B. At
-sign-in the active assignments become grants (`name@organization`, `name@site:3`); an expired assignment
+*for that site* (or everywhere) grants it; holding a permission at site A never grants it at site B. On
+every request the active assignments become grants (`name@organization`, `name@site:3`); an expired assignment
 grants nothing and is listed as expired. The local administrator additionally holds `*@organization` and is
 assigned Administrator on every start. Sites are not entities yet, so a site id is a plain number until
 they arrive.

@@ -37,10 +37,12 @@ public interface IRoles
 
 
     /// <summary>
-    /// Replaces a role's name, description and permissions.
+    /// Replaces a role's name, description and permissions. When the stored row no longer has
+    /// <paramref name="expectedRowVersion"/>, nothing is written and the store's concurrency exception is thrown
+    /// (answered as <c>412</c>).
     /// </summary>
     /// <exception cref="AuthException">No such role, a built-in role, the name is taken, or a permission is not in the catalog.</exception>
-    Task<RoleInfo> UpdateAsync(long roleId, RoleDraft draft, string updatedBy, CancellationToken cancellationToken);
+    Task<RoleInfo> UpdateAsync(long roleId, long expectedRowVersion, RoleDraft draft, string updatedBy, CancellationToken cancellationToken);
 
 
 

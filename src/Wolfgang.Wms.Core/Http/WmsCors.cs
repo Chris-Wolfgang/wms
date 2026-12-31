@@ -85,13 +85,19 @@ public static class WmsCors
 
 
 
+    /// <summary>
+    /// Null when every origin is spelled as a browser sends it, since the policy compares the text (only the case may
+    /// differ): <c>https://host/</c> or <c>https://host:443</c> would be saved and then never match a request.
+    /// </summary>
     private static string? Validate(string value)
     {
         foreach (var origin in Parse(value))
         {
-            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)) || !string.Equals(uri.PathAndQuery, "/", StringComparison.Ordinal) || !string.IsNullOrEmpty(uri.Fragment))
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+                || !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal))
+                || !string.Equals(origin, uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped), StringComparison.OrdinalIgnoreCase))
             {
-                return $"'{origin}' is not an origin (scheme://host[:port], no path).";
+                return $"'{origin}' is not an origin as browsers send it (scheme://host[:port], no path, no trailing slash, no default port).";
             }
         }
 

@@ -9,7 +9,7 @@ namespace Wolfgang.Wms.Infrastructure.Database.Auditing;
 /// <summary>
 /// Who an audited change is attributed to in a host (E6.4): <c>user_id</c> is the service identity (the
 /// application name: the API, the worker), <c>on_behalf_of_user_id</c> the signed-in user of the current
-/// request, when there is one (null for jobs and, until E9, for anonymous callers).
+/// request, when there is one (null for jobs and anonymous callers).
 /// </summary>
 public sealed class HttpAuditUserProvider : IAuditUserProvider
 {

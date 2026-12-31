@@ -55,7 +55,7 @@ public sealed class DefaultSettings : ISettings
 
 
     /// <inheritdoc/>
-    public Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, string updatedBy, CancellationToken cancellationToken)
+    public Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken)
     {
         Require(key);
         throw Unavailable();
@@ -93,7 +93,7 @@ public sealed class DefaultSettings : ISettings
 
 
     /// <inheritdoc/>
-    public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, string updatedBy, CancellationToken cancellationToken)
+    public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken)
     {
         if (!_registry.TryGet(name, out _))
         {

@@ -4,6 +4,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Wolfgang.Wms.Core.Http;
+using Wolfgang.Wms.Core.Identity;
 
 namespace Wolfgang.Wms.IntegrationTests.Api;
 
@@ -40,6 +45,81 @@ public sealed class AuthEndpointsTests : IClassFixture<WebApplicationFactory<Pro
         Assert.Equal("auth.not_signed_in", await CodeAsync(me));
         Assert.Equal(HttpStatusCode.Unauthorized, password.StatusCode);
         Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+    }
+
+
+
+    [Fact]
+    public void Both_endpoints_that_check_a_password_share_the_sign_in_rate_limit()
+    {
+        var limited = _factory.Services.GetServices<EndpointDataSource>()
+            .SelectMany(source => source.Endpoints)
+            .Where(endpoint => string.Equals(endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName, AuthModule.LoginRateLimit, StringComparison.Ordinal))
+            .Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(["ChangeLocalPassword", "LocalLogin"], limited);
+    }
+
+
+
+    [Theory]
+    [InlineData("/api/v0/auth/me")]
+    [InlineData("/api/v0/auth/providers")]
+    [InlineData("/api/v0/auth/permissions")]
+    public async Task Authentication_answers_are_never_compressed(string path)
+    {
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Accept-Encoding", "br, gzip");
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Empty(response.Content.Headers.ContentEncoding);
+    }
+
+
+
+    [Fact]
+    public async Task Too_many_sign_in_attempts_answer_a_coded_429_that_says_when_to_retry()
+    {
+        using var host = _factory.WithWebHostBuilder(_ => { });   // a host of its own, so the used-up limit reaches no other test
+        using var client = host.CreateClient();
+
+        HttpResponseMessage? last = null;
+        for (var attempt = 0; attempt <= AuthModule.LoginAttemptsPerMinute; attempt++)
+        {
+            last?.Dispose();
+            last = await client.PostAsync(new Uri("/api/v0/auth/local/login", UriKind.Relative), Json("""{ "userName": "admin", "password": "x" }"""));
+        }
+
+        using (last)
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+            Assert.Equal("auth.too_many_attempts", await CodeAsync(last));
+            Assert.InRange(last.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 60);
+        }
+    }
+
+
+
+    [Fact]
+    public void Every_authentication_endpoint_opts_out_of_compression()
+    {
+        // The role endpoints share the prefix but belong to the roles module: they answer with names and permissions, no secrets.
+        var authentication = _factory.Services.GetServices<EndpointDataSource>()
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText is { } route
+                && route.Contains("/auth/", StringComparison.Ordinal)
+                && !route.Contains("role", StringComparison.Ordinal)
+                && !route.Contains("assignments", StringComparison.Ordinal))
+            .Distinct()
+            .ToList();
+
+        Assert.True(authentication.Count >= 8, "the authentication endpoints were found");
+        Assert.All(authentication, endpoint => Assert.NotNull(endpoint.Metadata.GetMetadata<DisableResponseCompressionMetadata>()));
     }
 
 

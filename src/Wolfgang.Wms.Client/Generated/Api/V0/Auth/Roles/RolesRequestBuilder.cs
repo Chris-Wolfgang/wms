@@ -52,6 +52,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles
         /// <returns>A List&lt;global::Wolfgang.Wms.Client.Generated.Models.RoleInfo&gt;</returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<List<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>?> GetAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -62,7 +63,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles
         {
 #endif
             var requestInfo = ToGetRequestInformation(requestConfiguration);
-            var collectionResult = await RequestAdapter.SendCollectionAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            var collectionResult = await RequestAdapter.SendCollectionAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
             return collectionResult?.AsList();
         }
         /// <summary>
@@ -72,6 +77,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles
         /// <param name="body">Body of `POST /auth/roles` and `PUT /auth/roles/{id}` (E10.2).</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo?> PostAsync(global::Wolfgang.Wms.Client.Generated.Models.RoleDraft body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -83,7 +89,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Roles
 #endif
             if(ReferenceEquals(body, null)) throw new ArgumentNullException(nameof(body));
             var requestInfo = ToPostRequestInformation(body, requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// Every role: built-in first, then by name.

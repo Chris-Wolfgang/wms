@@ -10,7 +10,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
+using Wolfgang.AuditTrail.Entities;
 using Wolfgang.Wms.Core.Api;
 using Wolfgang.Wms.Core.Http;
 using Wolfgang.Wms.Core.Identity;
@@ -76,12 +78,28 @@ public sealed class EfSettingsTests
         Assert.NotEmpty(await TestSessions.SignInAsAdministratorAsync(client));   // a second sign-in after the password change takes the other path
 
         var etag = await AssertFirstWriteAndPreconditionsAsync(client);
+        await AssertTheAuditNamesTheSignedInUserAsync(app.Services);
         await AssertInheritanceAndShieldingAsync(client, etag);
         await AssertValidationAndSecretsAsync(client);
         await AssertTypedAccessAndCacheAsync(app.Services);
         await AssertCascadeModesAsync(client);
         await AssertPopulateAsync(app.Services);
         await AssertStaleVersionsAreRefusedAsync(app.Services);
+    }
+
+
+
+    /// <summary>
+    /// A write through a signed-in request is audited as made by the host for that user.
+    /// </summary>
+    private static async Task AssertTheAuditNamesTheSignedInUserAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var host = scope.ServiceProvider.GetRequiredService<IHostEnvironment>().ApplicationName;
+        var headers = await scope.ServiceProvider.GetRequiredService<WmsDbContext>().Set<AuditHeader>().Where(h => h.EntityTable.Contains("setting")).ToListAsync();
+
+        Assert.NotEmpty(headers);
+        Assert.All(headers, header => Assert.Equal((host, "admin"), (header.UserId, header.OnBehalfOfUserId)));
     }
 
 

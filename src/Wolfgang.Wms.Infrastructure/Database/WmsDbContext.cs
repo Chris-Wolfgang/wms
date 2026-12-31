@@ -21,10 +21,11 @@ namespace Wolfgang.Wms.Infrastructure.Database;
 public sealed class WmsDbContext : AuditingDbContext, IDataProtectionKeyContext
 {
     /// <summary>
-    /// Creates the context in a host, with the request's user provider and the shared audit options.
+    /// Creates the context in a host, with the request's user provider, the shared audit options and the
+    /// hooks that run inside every audited save (a new security row is signed by one, E10.4).
     /// </summary>
-    public WmsDbContext(DbContextOptions<WmsDbContext> options, IAuditUserProvider userProvider, AuditOptions auditOptions)
-        : base(options, userProvider, auditOptions)
+    public WmsDbContext(DbContextOptions<WmsDbContext> options, IAuditUserProvider userProvider, AuditOptions auditOptions, IEnumerable<IAuditRowsWrittenHook> rowsWrittenHooks)
+        : base(options, userProvider, auditOptions, bulkWriter: null, rowsWrittenHooks)
     {
     }
 
@@ -35,7 +36,7 @@ public sealed class WmsDbContext : AuditingDbContext, IDataProtectionKeyContext
     /// <see cref="WmsAuditing.SystemIdentity"/>.
     /// </summary>
     public WmsDbContext(DbContextOptions<WmsDbContext> options)
-        : this(options, SystemAuditUserProvider.Instance, WmsAuditing.Options())
+        : this(options, SystemAuditUserProvider.Instance, WmsAuditing.Options(), [])
     {
     }
 

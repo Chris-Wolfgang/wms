@@ -2,6 +2,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Wolfgang.AuditTrail;
 
 namespace Wolfgang.Wms.Infrastructure.Integrity;
 
@@ -11,7 +12,8 @@ namespace Wolfgang.Wms.Infrastructure.Integrity;
 public static class IntegrityServiceCollectionExtensions
 {
     /// <summary>
-    /// The signer (singleton; the key is loaded on first use) and the save interceptor that signs rows.
+    /// The signer (singleton; the key is loaded on first use) and the save interceptor that signs rows, which is also
+    /// the audit hook that signs the new ones.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> is null.</exception>
     public static IServiceCollection AddWmsIntegritySigning(this IServiceCollection services)
@@ -21,6 +23,7 @@ public static class IntegrityServiceCollectionExtensions
         services.TryAddSingleton<IntegritySigner>();
         services.TryAddSingleton<IIntegritySigner>(provider => provider.GetRequiredService<IntegritySigner>());
         services.TryAddSingleton<IntegritySigningInterceptor>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuditRowsWrittenHook, IntegritySigningInterceptor>(provider => provider.GetRequiredService<IntegritySigningInterceptor>()));
         return services;
     }
 

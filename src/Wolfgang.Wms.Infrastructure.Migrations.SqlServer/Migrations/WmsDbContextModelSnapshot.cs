@@ -22,6 +22,8 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("audit_header_AuditSeq", "core");
+
             modelBuilder.HasSequence("row_version_seq", "wms");
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -73,8 +75,8 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
                     b.Property<string>("ValueType")
                         .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)")
                         .HasColumnName("value_type");
 
                     b.HasKey("DetailId")
@@ -94,6 +96,12 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                     b.Property<Guid>("HeaderId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("header_id");
+
+                    b.Property<long>("AuditSeq")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("audit_seq")
+                        .HasDefaultValueSql("NEXT VALUE FOR [core].[audit_header_AuditSeq]");
 
                     b.Property<DateTime>("AuditedAtUtc")
                         .HasPrecision(6)
@@ -117,6 +125,11 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)")
                         .HasColumnName("entity_type");
+
+                    b.Property<DateTime?>("OccurredAtUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime2(6)")
+                        .HasColumnName("occurred_at_utc");
 
                     b.Property<string>("OnBehalfOfUserId")
                         .HasMaxLength(256)
@@ -147,6 +160,15 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
                     b.HasKey("HeaderId")
                         .HasName("pk_audit_header");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("HeaderId"), false);
+
+                    b.HasIndex("AuditSeq")
+                        .IsUnique()
+                        .HasDatabaseName("ux_audit_header_audit_seq");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("AuditSeq"));
+                    SqlServerIndexBuilderExtensions.HasFillFactor(b.HasIndex("AuditSeq"), 100);
 
                     b.HasIndex("AuditedAtUtc")
                         .HasDatabaseName("ix_audit_header_audited_at_utc");

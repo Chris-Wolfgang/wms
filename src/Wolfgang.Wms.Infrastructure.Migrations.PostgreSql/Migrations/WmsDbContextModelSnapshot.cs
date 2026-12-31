@@ -73,8 +73,8 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
 
                     b.Property<string>("ValueType")
                         .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
                         .HasColumnName("value_type");
 
                     b.HasKey("DetailId")
@@ -94,6 +94,13 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
                     b.Property<Guid>("HeaderId")
                         .HasColumnType("uuid")
                         .HasColumnName("header_id");
+
+                    b.Property<long>("AuditSeq")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("audit_seq");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("AuditSeq"));
 
                     b.Property<DateTime>("AuditedAtUtc")
                         .HasPrecision(6)
@@ -117,6 +124,11 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("entity_type");
+
+                    b.Property<DateTime?>("OccurredAtUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("occurred_at_utc");
 
                     b.Property<string>("OnBehalfOfUserId")
                         .HasMaxLength(256)
@@ -147,6 +159,10 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.PostgreSql.Migrations
 
                     b.HasKey("HeaderId")
                         .HasName("pk_audit_header");
+
+                    b.HasIndex("AuditSeq")
+                        .IsUnique()
+                        .HasDatabaseName("ux_audit_header_audit_seq");
 
                     b.HasIndex("AuditedAtUtc")
                         .HasDatabaseName("ix_audit_header_audited_at_utc");

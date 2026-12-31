@@ -21,13 +21,17 @@ public sealed class AuditSequenceMigrationTests
     private const string Migration = "AuditTrail060";
 
     // The ids run against the order the rows were written in, so numbering by id or by insert order shows.
-    private const string Third = "00000000-0000-0000-0000-00000000000a";
+    private static readonly Guid Third = new("00000000-0000-0000-0000-00000000000a");
 
-    private const string Second = "00000000-0000-0000-0000-000000000055";
+    private static readonly Guid Second = new("00000000-0000-0000-0000-000000000055");
 
-    private const string First = "00000000-0000-0000-0000-0000000000ff";
+    private static readonly Guid First = new("00000000-0000-0000-0000-0000000000ff");
 
-    private const string New = "00000000-0000-0000-0000-000000000001";
+    private static readonly Guid New = new("00000000-0000-0000-0000-000000000001");
+
+    private static readonly Guid Transaction = new("00000000-0000-0000-0000-0000000000aa");
+
+    private static readonly DateTime Start = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
 
 
@@ -36,7 +40,7 @@ public sealed class AuditSequenceMigrationTests
     {
         await using var database = await SqlServerTestDatabase.StartAsync();
 
-        await AssertUpgradeAsync("SqlServer", database.ConnectionString);
+        await AssertUpgradeAsync("SqlServer", database.ConnectionString, trustServerCertificate: true);
     }
 
 
@@ -47,30 +51,30 @@ public sealed class AuditSequenceMigrationTests
         await using var container = new PostgreSqlBuilder("postgres:16").Build();
         await container.StartAsync();
 
-        await AssertUpgradeAsync("PostgreSql", container.GetConnectionString());
+        await AssertUpgradeAsync("PostgreSql", container.GetConnectionString(), trustServerCertificate: false);
     }
 
 
 
-    private static async Task AssertUpgradeAsync(string provider, string connectionString)
+    private static async Task AssertUpgradeAsync(string provider, string connectionString, bool trustServerCertificate)
     {
         var builder = new DbContextOptionsBuilder<WmsDbContext>();
-        DatabaseServiceCollectionExtensions.Configure(builder, new DatabaseOptions { Provider = provider, ConnectionString = connectionString, TrustServerCertificate = true });
+        DatabaseServiceCollectionExtensions.Configure(builder, new DatabaseOptions { Provider = provider, ConnectionString = connectionString, TrustServerCertificate = trustServerCertificate });
         await using var context = new WmsDbContext(builder.Options);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(Before);
-        await InsertHeaderAsync(context, Third, "2026-02-01", ordinal: 1);
-        await InsertHeaderAsync(context, Second, "2026-02-01", ordinal: 0);
-        await InsertHeaderAsync(context, First, "2026-01-01", ordinal: 0);
+        await InsertHeaderAsync(context, Third, Start.AddMonths(1), ordinal: 1);
+        await InsertHeaderAsync(context, Second, Start.AddMonths(1), ordinal: 0);
+        await InsertHeaderAsync(context, First, Start, ordinal: 0);
         await InsertDetailAsync(context, First);
 
         await migrator.MigrateAsync(Migration);
-        await InsertHeaderAsync(context, New, "2026-03-01", ordinal: 0);
+        await InsertHeaderAsync(context, New, Start.AddMonths(2), ordinal: 0);
         var upgraded = await HeadersInSequenceAsync(context);
-        var orphanAfterUpgrade = await Record.ExceptionAsync(() => InsertDetailAsync(context, Guid.NewGuid().ToString()));
+        var orphanAfterUpgrade = await Record.ExceptionAsync(() => InsertDetailAsync(context, Guid.NewGuid()));
 
         await migrator.MigrateAsync(Before);
-        var orphanAfterDowngrade = await Record.ExceptionAsync(() => InsertDetailAsync(context, Guid.NewGuid().ToString()));
+        var orphanAfterDowngrade = await Record.ExceptionAsync(() => InsertDetailAsync(context, Guid.NewGuid()));
         await migrator.MigrateAsync(Migration);
         var upgradedAgain = await HeadersInSequenceAsync(context);
 
@@ -82,25 +86,22 @@ public sealed class AuditSequenceMigrationTests
 
 
 
-    private static async Task<List<string>> HeadersInSequenceAsync(WmsDbContext context)
+    private static async Task<List<Guid>> HeadersInSequenceAsync(WmsDbContext context)
     {
-        var ids = await context.Database.SqlQueryRaw<Guid>("SELECT header_id AS \"Value\" FROM core.audit_header ORDER BY audit_seq").ToListAsync();
-        return ids.ConvertAll(id => id.ToString());
+        return await context.Database.SqlQueryRaw<Guid>("SELECT header_id AS \"Value\" FROM core.audit_header ORDER BY audit_seq").ToListAsync();
     }
 
 
 
-    private static Task<int> InsertHeaderAsync(WmsDbContext context, string id, string auditedAt, int ordinal)
+    private static async Task InsertHeaderAsync(WmsDbContext context, Guid id, DateTime auditedAt, int ordinal)
     {
-        return context.Database.ExecuteSqlRawAsync(
-            "INSERT INTO core.audit_header (header_id, transaction_id, audited_at_utc, user_id, entity_type, entity_table, entity_key, operation, ordinal) VALUES ('" + id + "', '00000000-0000-0000-0000-0000000000aa', '" + auditedAt + "', 'system', 'Setting', 'core.setting', '1', 'U', " + (ordinal == 0 ? "0" : "1") + ")");
+        await context.Database.ExecuteSqlAsync($"INSERT INTO core.audit_header (header_id, transaction_id, audited_at_utc, user_id, entity_type, entity_table, entity_key, operation, ordinal) VALUES ({id}, {Transaction}, {auditedAt}, 'system', 'Setting', 'core.setting', '1', 'U', {ordinal})");
     }
 
 
 
-    private static Task<int> InsertDetailAsync(WmsDbContext context, string headerId)
+    private static async Task InsertDetailAsync(WmsDbContext context, Guid headerId)
     {
-        return context.Database.ExecuteSqlRawAsync(
-            "INSERT INTO core.audit_detail (header_id, column_name, value_text, value_type) VALUES ('" + headerId + "', 'name', 'a', 'System.String')");
+        await context.Database.ExecuteSqlAsync($"INSERT INTO core.audit_detail (header_id, column_name, value_text, value_type) VALUES ({headerId}, 'name', 'a', 'System.String')");
     }
 }

@@ -20,7 +20,7 @@ public sealed class NewRowSigningTests
     {
         await using var database = await SqlServerTestDatabase.StartAsync();
 
-        await AssertSigningAsync("SqlServer", database.ConnectionString);
+        await AssertSigningAsync("SqlServer", database.ConnectionString, trustServerCertificate: true);
     }
 
 
@@ -31,18 +31,18 @@ public sealed class NewRowSigningTests
         await using var container = new PostgreSqlBuilder("postgres:16").Build();
         await container.StartAsync();
 
-        await AssertSigningAsync("PostgreSql", container.GetConnectionString());
+        await AssertSigningAsync("PostgreSql", container.GetConnectionString(), trustServerCertificate: false);
     }
 
 
 
-    private static async Task AssertSigningAsync(string provider, string connectionString)
+    private static async Task AssertSigningAsync(string provider, string connectionString, bool trustServerCertificate)
     {
         await TestMigrations.ApplyAsync(provider, connectionString);
         var signer = new SwitchableSigner();
         var interceptor = new IntegritySigningInterceptor(signer);
         var builder = new DbContextOptionsBuilder<WmsDbContext>();
-        DatabaseServiceCollectionExtensions.Configure(builder, new DatabaseOptions { Provider = provider, ConnectionString = connectionString, TrustServerCertificate = true });
+        DatabaseServiceCollectionExtensions.Configure(builder, new DatabaseOptions { Provider = provider, ConnectionString = connectionString, TrustServerCertificate = trustServerCertificate });
         builder.AddInterceptors(interceptor);
         await using var context = new WmsDbContext(builder.Options, SystemAuditUserProvider.Instance, WmsAuditing.Options(), [interceptor]);
 
@@ -51,7 +51,7 @@ public sealed class NewRowSigningTests
         await context.SaveChangesAsync();
         signer.Fails = true;
         context.Add(NewUser("mallory"));
-        var refused = await Record.ExceptionAsync(() => context.SaveChangesAsync());
+        var refused = await Record.ExceptionAsync(async () => await context.SaveChangesAsync());
         context.ChangeTracker.Clear();
         signer.Fails = false;
         context.Add(NewUser("bob"));
@@ -60,7 +60,11 @@ public sealed class NewRowSigningTests
         var stored = await context.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync();
         Assert.IsType<NotSupportedException>(refused);
         Assert.Equal(["ALICE", "BOB"], stored.Select(u => u.UserNameNormalized));
-        Assert.All(stored, u => Assert.Equal("signed " + u.Id, u.Signature));
+        foreach (var user in stored)
+        {
+            Assert.True(await signer.IsValidAsync(user, "core.user", CancellationToken.None), $"{user.UserNameNormalized}: {user.Signature}");
+        }
+
         Assert.Equal(alice.Id, stored[0].Id);
     }
 
@@ -81,19 +85,19 @@ public sealed class NewRowSigningTests
 
         public Task<string> SignAsync(string content, CancellationToken cancellationToken)
         {
-            return Task.FromResult(content);
+            return Task.FromResult("signed " + content.Split('\n')[0]);   // the id, which is the first line of what is signed
         }
 
 
 
         public Task<bool> IsValidAsync(ISignedEntity entity, string table, CancellationToken cancellationToken)
         {
-            return Task.FromResult(true);
+            return Task.FromResult(string.Equals(entity.Signature, "signed " + entity.Id, StringComparison.Ordinal));
         }
 
 
 
-        public Task SignAllAsync(IEnumerable<ISignedEntity> entities, CancellationToken cancellationToken)
+        public async Task SignAllAsync(IEnumerable<ISignedEntity> entities, CancellationToken cancellationToken)
         {
             foreach (var entity in entities)
             {
@@ -102,10 +106,8 @@ public sealed class NewRowSigningTests
                     throw new NotSupportedException("The key is not available.");
                 }
 
-                entity.Signature = "signed " + entity.Id;
+                entity.Signature = await SignAsync(IntegritySigner.Message(entity), cancellationToken);
             }
-
-            return Task.CompletedTask;
         }
     }
 }

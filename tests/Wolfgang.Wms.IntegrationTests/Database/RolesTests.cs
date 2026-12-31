@@ -71,6 +71,40 @@ public sealed class RolesTests
         var custom = await AssertRoleManagementAsync(client, roles);
         await AssertStaleRoleVersionIsRefusedAsync(app.Services, custom);
         await AssertAssignmentsAsync(client, app, roles, custom);
+        await AssertStartupSeedingMayRaceAsync(client, app.Services);
+    }
+
+
+
+    /// <summary>
+    /// What every host does at startup, from several at once on an empty database: one administrator and one set of
+    /// built-in roles, and no caller fails. Racing for one new role name gives one 201 and otherwise the documented 409.
+    /// </summary>
+    private static async Task AssertStartupSeedingMayRaceAsync(HttpClient client, IServiceProvider services)
+    {
+        var names = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.PostAsync(new Uri("/api/v0/auth/roles", UriKind.Relative), Body(new RoleDraft("Raced", "x", [])))));
+        Assert.Equal(1, names.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(4, names.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+
+        using var scope = services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM core.user_role; DELETE FROM core.role_permission; DELETE FROM core.role; DELETE FROM core.\"user\";");
+
+        var accounts = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => SeedAsync(services, async provider => await provider.GetRequiredService<ILocalAccounts>().EnsureBootstrapAdminAsync("admin", CancellationToken.None) ? 1 : 0)));
+        var catalog = services.GetRequiredService<PermissionCatalog>();
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => SeedAsync(services, provider => provider.GetRequiredService<IRoles>().EnsureBuiltInAsync(catalog, CancellationToken.None))));
+
+        Assert.Equal(1, accounts.Sum());
+        Assert.Equal(1, await context.Users.CountAsync());
+        Assert.Equal(5, await context.Set<Role>().CountAsync());
+    }
+
+
+
+    private static async Task<int> SeedAsync(IServiceProvider services, Func<IServiceProvider, Task<int>> seed)
+    {
+        using var scope = services.CreateScope();
+        return await seed(scope.ServiceProvider);
     }
 
 

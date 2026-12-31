@@ -17,6 +17,12 @@ namespace Wolfgang.Wms.Infrastructure.Identity;
 public sealed class EfRoles : IRoles
 {
     private const string Wildcard = PermissionClaims.Wildcard;
+    /// <summary>The unique index on the normalized role name.</summary>
+    private const string NameIndex = "ux_role_name_normalized";
+
+    /// <summary>The unique index on the built-in roles' key.</summary>
+    private const string BuiltInKeyIndex = "ux_role_built_in_key";
+
     private readonly WmsDbContext _context;
     private readonly PermissionCatalog _catalog;
     private readonly TimeProvider _timeProvider;
@@ -71,7 +77,7 @@ public sealed class EfRoles : IRoles
         var role = new Role { Name = draft.Name.Trim(), NameNormalized = Normalize(draft.Name), Description = draft.Description.Trim(), UpdatedBy = updatedBy, UpdatedAt = _timeProvider.GetUtcNow() };
         Replace(role, draft.Permissions);
         await _context.Set<Role>().AddAsync(role, cancellationToken).ConfigureAwait(false);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await SaveNamedAsync(draft.Name, cancellationToken).ConfigureAwait(false);
         return View(role);
     }
 
@@ -98,7 +104,7 @@ public sealed class EfRoles : IRoles
         role.UpdatedBy = updatedBy;
         role.UpdatedAt = _timeProvider.GetUtcNow();
         Replace(role, draft.Permissions);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await SaveNamedAsync(draft.Name, cancellationToken).ConfigureAwait(false);
         return View(role);
     }
 
@@ -242,10 +248,18 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task<int> EnsureBuiltInAsync(PermissionCatalog catalog, CancellationToken cancellationToken)
+    public Task<int> EnsureBuiltInAsync(PermissionCatalog catalog, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(catalog);
 
+        // Every API instance runs this at startup: the loser of a race finds the winner's roles and assignments.
+        return SaveRetry.RunAsync(_context, () => EnsureBuiltInOnceAsync(catalog, cancellationToken), NameIndex, BuiltInKeyIndex, "ux_user_role_user_id_role_id");
+    }
+
+
+
+    private async Task<int> EnsureBuiltInOnceAsync(PermissionCatalog catalog, CancellationToken cancellationToken)
+    {
         var existing = await _context.Set<Role>().Include(r => r.Permissions).Where(r => r.BuiltInKey != null).ToListAsync(cancellationToken).ConfigureAwait(false);
         var failed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var candidate in existing)
@@ -381,8 +395,34 @@ public sealed class EfRoles : IRoles
         var normalized = Normalize(name);
         if (await _context.Set<Role>().AnyAsync(r => r.NameNormalized == normalized && r.Id != exceptRoleId, cancellationToken).ConfigureAwait(false))
         {
-            throw new AuthException(RoleErrorCodes.RoleNameTaken, $"A role named '{name.Trim()}' already exists.", name.Trim());
+            throw NameTaken(name);
         }
+    }
+
+
+
+    /// <summary>
+    /// Saves, reporting the loser of a race on the name as the conflict <see cref="RequireNameFreeAsync"/> would have
+    /// reported had it come second.
+    /// </summary>
+    /// <exception cref="AuthException">Another writer took the name first.</exception>
+    private async Task SaveNamedAsync(string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException exception) when (UniqueIndexViolation.Is(exception, NameIndex))
+        {
+            throw NameTaken(name);
+        }
+    }
+
+
+
+    private static AuthException NameTaken(string name)
+    {
+        return new AuthException(RoleErrorCodes.RoleNameTaken, $"A role named '{name.Trim()}' already exists.", name.Trim());
     }
 
 

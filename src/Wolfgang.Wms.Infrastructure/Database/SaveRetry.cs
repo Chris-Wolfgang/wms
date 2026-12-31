@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Wolfgang.Wms.Infrastructure.Database;
 
 /// <summary>
-/// Runs a read-decide-save operation again when another request saved the same row first. For changes the server
+/// Runs a read-decide-save operation again when another request saved the same row first, or inserted the row this one
+/// was about to insert. For changes the server
 /// makes on its own account (counting a failed sign-in, revoking sessions): nobody sent a version to compare, so a
 /// lost race is not the caller's <c>412</c>, it only means deciding again on the current row.
 /// </summary>
@@ -20,9 +21,18 @@ internal static class SaveRetry
 
 
     /// <summary>
-    /// Runs <paramref name="operation"/>, which must read everything it changes, until its save is not beaten.
+    /// How often an insert refused by a unique index is decided again. The second attempt finds the winner's row; an
+    /// index that still refuses holds a row the operation does not look for, and that is an error to report.
     /// </summary>
-    public static async Task<T> RunAsync<T>(WmsDbContext context, Func<Task<T>> operation)
+    public const int MaxInsertAttempts = 3;
+
+
+
+    /// <summary>
+    /// Runs <paramref name="operation"/>, which must read everything it changes, until its save is not beaten.
+    /// <paramref name="uniqueIndexes"/> name the indexes whose refusal means another writer inserted the row first.
+    /// </summary>
+    public static async Task<T> RunAsync<T>(WmsDbContext context, Func<Task<T>> operation, params string[] uniqueIndexes)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -33,6 +43,10 @@ internal static class SaveRetry
             catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
             {
                 context.ChangeTracker.Clear();   // the next round reads the row the winner saved
+            }
+            catch (DbUpdateException exception) when (attempt < MaxInsertAttempts && uniqueIndexes.Any(index => UniqueIndexViolation.Is(exception, index)))
+            {
+                context.ChangeTracker.Clear();
             }
         }
     }

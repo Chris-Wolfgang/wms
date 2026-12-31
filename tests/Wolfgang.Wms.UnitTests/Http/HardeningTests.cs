@@ -64,6 +64,13 @@ public sealed class HardeningTests
         Assert.Contains("not an origin", WmsCors.AllowedOrigins.Validate("https://apps.example.com/path")!, StringComparison.Ordinal);
         Assert.Contains("not an origin", WmsCors.AllowedOrigins.Validate("ftp://apps.example.com")!, StringComparison.Ordinal);
         Assert.Contains("not an origin", WmsCors.AllowedOrigins.Validate("apps")!, StringComparison.Ordinal);
+        Assert.All
+        (
+            ["https://apps.example.com/", "https://apps.example.com:443", "http://localhost:80", "https://user@apps.example.com", "https://apps.example.com?x=1", "https://apps.example.com#x"],
+            origin => Assert.Contains("not an origin", WmsCors.AllowedOrigins.Validate(origin)!, StringComparison.Ordinal)
+        );
+        Assert.Null(WmsCors.AllowedOrigins.Validate("https://Apps.Example.com:8443"));
+        Assert.True(WmsCors.PolicyFor(["https://Apps.Example.com"]).IsOriginAllowed("https://apps.example.com"));   // case is the one difference that still matches
         Assert.Contains(WmsCors.AllowedOrigins, AuthSettings.All);
 
         var none = WmsCors.PolicyFor([]);

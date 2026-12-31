@@ -44,10 +44,12 @@ public interface ISettings
     /// <summary>
     /// Delegates the decision at <paramref name="scope"/> to the scopes <paramref name="mode"/> names (E7.2):
     /// the scope drops its own value and contributes nothing; <see cref="CascadeMode.Value"/> restores the
-    /// ordinary inheriting scope.
+    /// ordinary inheriting scope. A given <paramref name="expectedRowVersion"/> is the version the caller read: when
+    /// the stored row has another one, or is gone, nothing is written and the store's concurrency exception is thrown
+    /// (answered as <c>412</c>).
     /// </summary>
     /// <exception cref="SettingException">The key is not registered or the mode is not allowed at the scope.</exception>
-    Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, string updatedBy, CancellationToken cancellationToken);
+    Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken);
 
 
 
@@ -76,8 +78,9 @@ public interface ISettings
 
 
     /// <summary>
-    /// Configures stored text by name (the API's and the console's write); null text resets.
+    /// Configures stored text by name (the API's and the console's write); null text resets. A given
+    /// <paramref name="expectedRowVersion"/> is checked as in <see cref="SetModeAsync"/>.
     /// </summary>
     /// <exception cref="SettingException">The name is not registered, the scope is not allowed, or the text is invalid.</exception>
-    Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, string updatedBy, CancellationToken cancellationToken);
+    Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken);
 }

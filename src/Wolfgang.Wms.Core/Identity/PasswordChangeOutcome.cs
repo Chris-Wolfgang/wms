@@ -13,6 +13,11 @@ public enum PasswordChangeOutcome
     /// <summary>The current password did not match.</summary>
     CurrentPasswordWrong,
 
+    /// <summary>The account is locked after too many wrong passwords, here or at sign-in; the current password was not checked.</summary>
+    LockedOut,
+
+
+
     /// <summary>The new password breaks <see cref="PasswordPolicy"/> (too short, or the documented default).</summary>
     NewPasswordRejected,
 

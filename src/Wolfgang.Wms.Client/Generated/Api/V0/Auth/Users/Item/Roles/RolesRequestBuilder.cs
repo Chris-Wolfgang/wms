@@ -39,6 +39,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Users.Item.Roles
         /// <returns>A List&lt;global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo&gt;</returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<List<global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo>?> GetAsync(Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -49,7 +50,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Users.Item.Roles
         {
 #endif
             var requestInfo = ToGetRequestInformation(requestConfiguration);
-            var collectionResult = await RequestAdapter.SendCollectionAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            var collectionResult = await RequestAdapter.SendCollectionAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
             return collectionResult?.AsList();
         }
         /// <summary>
@@ -59,6 +64,7 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Users.Item.Roles
         /// <param name="body">Body of `POST /auth/users/{userId}/roles` (E10.3).</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
+        /// <exception cref="global::Wolfgang.Wms.Client.Generated.Models.ApiProblem">When receiving a 4XX or 5XX status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public async Task<global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo?> PostAsync(global::Wolfgang.Wms.Client.Generated.Models.AssignRoleRequest body, Action<RequestConfiguration<DefaultQueryParameters>>? requestConfiguration = default, CancellationToken cancellationToken = default)
@@ -70,7 +76,11 @@ namespace Wolfgang.Wms.Client.Generated.Api.V0.Auth.Users.Item.Roles
 #endif
             if(ReferenceEquals(body, null)) throw new ArgumentNullException(nameof(body));
             var requestInfo = ToPostRequestInformation(body, requestConfiguration);
-            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo.CreateFromDiscriminatorValue, default, cancellationToken).ConfigureAwait(false);
+            var errorMapping = new Dictionary<string, ParsableFactory<IParsable>>
+            {
+                { "XXX", global::Wolfgang.Wms.Client.Generated.Models.ApiProblem.CreateFromDiscriminatorValue },
+            };
+            return await RequestAdapter.SendAsync<global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo>(requestInfo, global::Wolfgang.Wms.Client.Generated.Models.RoleAssignmentInfo.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
         /// A user&apos;s role assignments, active and expired.

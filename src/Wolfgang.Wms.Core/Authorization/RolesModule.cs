@@ -74,10 +74,16 @@ public static class RolesModule
             .RequirePermission(Read)
             .WithName("ListRoles")
             .WithSummary("Every role: built-in first, then by name.");
-        app.MapGet(RoleRoute, async (HttpContext http, long roleId, IRoles roles, CancellationToken cancellationToken) => WithEtag(http, await roles.FindAsync(roleId, cancellationToken).ConfigureAwait(false)))
+        app.MapGet(RoleRoute, async (HttpContext http, long roleId, IRoles roles, CancellationToken cancellationToken) =>
+            {
+                var role = await roles.FindAsync(roleId, cancellationToken).ConfigureAwait(false);
+                return ConditionalResults.GetOrNotModified(http.Request, EntityTag.FromRowVersion((ulong)role.RowVersion), () => TypedResults.Ok(role));
+            })
             .RequirePermission(Read)
             .WithName("GetRole")
-            .WithSummary("One role; the ETag is the row's version.");
+            .WithSummary("One role; the ETag is the row's version.")
+            .Produces<RoleInfo>()
+            .Produces(StatusCodes.Status304NotModified);
         app.MapPost(RolesRoute, async (HttpContext http, RoleDraft body, IRoles roles, CancellationToken cancellationToken) =>
                 WithEtag(http, await roles.CreateAsync(Required(body), User(http), cancellationToken).ConfigureAwait(false), StatusCodes.Status201Created))
             .RequirePermission(Write)
@@ -88,10 +94,11 @@ public static class RolesModule
             {
                 var current = await roles.FindAsync(roleId, cancellationToken).ConfigureAwait(false);
                 return Preconditions.RequireIfMatch(http.Request, EntityTag.FromRowVersion((ulong)current.RowVersion))
-                    ?? WithEtag(http, await roles.UpdateAsync(roleId, Required(body), User(http), cancellationToken).ConfigureAwait(false));
+                    ?? WithEtag(http, await roles.UpdateAsync(roleId, current.RowVersion, Required(body), User(http), cancellationToken).ConfigureAwait(false));
             })
             .RequirePermission(Write)
             .WithName("UpdateRole")
+            .ChecksIfMatch(required: true)
             .WithSummary("Replaces a role's name, description and permissions; If-Match required; built-in roles are read-only.")
             .Produces<RoleInfo>();
         app.MapPost(RoleRoute + "/copy", async (HttpContext http, long roleId, CopyRoleRequest body, IRoles roles, CancellationToken cancellationToken) =>
@@ -119,7 +126,7 @@ public static class RolesModule
             .WithName("ListUserRoles")
             .WithSummary("A user's role assignments, active and expired.");
         app.MapPost(UserRolesRoute, async (HttpContext http, long userId, AssignRoleRequest body, IRoles roles, CancellationToken cancellationToken) =>
-                TypedResults.Created(string.Empty, await roles.AssignAsync(userId, Required(body).RoleId, body.SiteId, body.ExpiresAt, User(http), cancellationToken).ConfigureAwait(false)))
+                Created(await roles.AssignAsync(userId, Required(body).RoleId, body.SiteId, body.ExpiresAt, User(http), cancellationToken).ConfigureAwait(false)))
             .RequirePermission(Write)
             .WithName("AssignRole")
             .WithSummary("Assigns a role everywhere (no site) or at one site, optionally until a date.")
@@ -145,10 +152,20 @@ public static class RolesModule
 
 
 
+    /// <summary>
+    /// The new assignment; its address is the one that removes it.
+    /// </summary>
+    private static IResult Created(RoleAssignmentInfo assignment)
+    {
+        return TypedResults.CreatedAtRoute(assignment, "UnassignRole", new RouteValueDictionary { ["assignmentId"] = assignment.Id });
+    }
+
+
+
     private static IResult WithEtag(HttpContext http, RoleInfo role, int statusCode = StatusCodes.Status200OK)
     {
         http.Response.Headers.ETag = role.Etag;
-        return statusCode == StatusCodes.Status201Created ? TypedResults.Created(string.Empty, role) : TypedResults.Ok(role);
+        return statusCode == StatusCodes.Status201Created ? TypedResults.CreatedAtRoute(role, "GetRole", new RouteValueDictionary { ["roleId"] = role.Id }) : TypedResults.Ok(role);
     }
 
 

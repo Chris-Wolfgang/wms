@@ -183,8 +183,9 @@ public static class AuthModule
             .WithSummary("Who is signed in.");
         app.MapPost(PasswordRoute, ChangePasswordAsync)
             .RequireAuthorization()
+            .RequireRateLimiting(LoginRateLimit)   // it checks a password, like sign-in
             .WithName("ChangeLocalPassword")
-            .WithSummary("Replaces the signed-in local user's password; clears the must-change flag and refreshes the cookie.")
+            .WithSummary("Replaces the signed-in local user's password; clears the must-change flag and refreshes the cookie; 423 locked.")
             .Produces(StatusCodes.Status200OK);
         app.MapGet(PermissionsRoute, (PermissionCatalog catalog) => TypedResults.Ok(catalog.All))
             .RequireAuthorization()
@@ -218,7 +219,12 @@ public static class AuthModule
         ArgumentNullException.ThrowIfNull(body);
 
         var userId = SessionClaims.UserIdOf(http.User) ?? throw new AuthException(AuthErrorCodes.NotSignedIn, "Sign in first.");
-        var outcome = await accounts.ChangePasswordAsync(userId, body.CurrentPassword ?? string.Empty, body.NewPassword ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        var (outcome, lockedUntil) = await accounts.ChangePasswordAsync(userId, body.CurrentPassword ?? string.Empty, body.NewPassword ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        if (outcome == PasswordChangeOutcome.LockedOut)
+        {
+            return ApiProblems.Problem(AuthErrorCodes.LockedOut, detail: null, lockedUntil?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty);
+        }
+
         if (outcome == PasswordChangeOutcome.IntegrityFailure)
         {
             return ApiProblems.Problem(AuthErrorCodes.IntegrityFailure);

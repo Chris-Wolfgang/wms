@@ -115,7 +115,7 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
 
 
     /// <inheritdoc/>
-    public async Task<PasswordChangeOutcome> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
+    public async Task<PasswordChangeResult> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(currentPassword);
         ArgumentNullException.ThrowIfNull(newPassword);
@@ -123,40 +123,49 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
         var user = await _context.Set<User>().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
-            return PasswordChangeOutcome.UserNotFound;
+            return new PasswordChangeResult(PasswordChangeOutcome.UserNotFound);
         }
 
         if (!await _signer.IsValidAsync(user, UserConfiguration.Schema + "." + UserConfiguration.Table, cancellationToken).ConfigureAwait(false))
         {
             LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.IntegrityFailure);   // E10.4: never re-sign a row changed outside the application
-            return PasswordChangeOutcome.IntegrityFailure;
+            return new PasswordChangeResult(PasswordChangeOutcome.IntegrityFailure);
         }
 
         if (user.PasswordHash is null)
         {
-            return PasswordChangeOutcome.UserNotFound;
+            return new PasswordChangeResult(PasswordChangeOutcome.UserNotFound);
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        if (user.LockedUntil is { } lockedUntil && lockedUntil > now)
+        {
+            LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.LockedOut);
+            return new PasswordChangeResult(PasswordChangeOutcome.LockedOut, lockedUntil);
         }
 
         if (_hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
         {
-            LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.CurrentPasswordWrong);
-            return PasswordChangeOutcome.CurrentPasswordWrong;
+            var failure = await RecordFailureAsync(user, now, cancellationToken).ConfigureAwait(false);
+            var outcome = failure.Outcome == LocalLoginOutcome.LockedOut ? PasswordChangeOutcome.LockedOut : PasswordChangeOutcome.CurrentPasswordWrong;
+            LogPasswordChange(_logger, user.UserName, outcome);
+            return new PasswordChangeResult(outcome, failure.LockedUntil);
         }
 
         if (PasswordPolicy.Check(newPassword) is not null)
         {
             LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.NewPasswordRejected);
-            return PasswordChangeOutcome.NewPasswordRejected;
+            return new PasswordChangeResult(PasswordChangeOutcome.NewPasswordRejected);
         }
 
-        var now = _timeProvider.GetUtcNow();
         user.PasswordHash = _hasher.HashPassword(user, newPassword);
         user.MustChangePassword = false;
+        user.FailedLoginCount = 0;
         user.SessionsValidAfter = now;
         user.UpdatedAt = now;
         await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.Changed);
-        return PasswordChangeOutcome.Changed;
+        return new PasswordChangeResult(PasswordChangeOutcome.Changed);
     }
 
 

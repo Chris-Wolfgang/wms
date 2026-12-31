@@ -305,7 +305,7 @@
         "tags": [
           "wms"
         ],
-        "summary": "Replaces the signed-in local user\u0027s password; clears the must-change flag and refreshes the cookie.",
+        "summary": "Replaces the signed-in local user\u0027s password; clears the must-change flag and refreshes the cookie; 423 locked.",
         "operationId": "ChangeLocalPassword",
         "requestBody": {
           "content": {

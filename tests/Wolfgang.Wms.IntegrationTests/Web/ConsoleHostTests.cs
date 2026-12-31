@@ -55,7 +55,7 @@ public sealed class ConsoleHostTests : IClassFixture<WebApplicationFactory<App>>
             var html = await response.Content.ReadAsStringAsync();
             var policy = response.Headers.GetValues("Content-Security-Policy").Single();
             var inline = Regex.Matches(html, "<script(?![^>]*\\ssrc=)[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(5)).Select(match => match.Value).ToList();
-            var nonce = Regex.Match(policy, "'nonce-([^']+)'", RegexOptions.None, TimeSpan.FromSeconds(5)).Groups[1].Value;
+            var nonce = Regex.Match(policy, "'nonce-(?<nonce>[^']+)'", RegexOptions.None, TimeSpan.FromSeconds(5)).Groups["nonce"].Value;
 
             Assert.Contains(inline, script => script.Contains("importmap", StringComparison.Ordinal));
             Assert.All(inline, script => Assert.Contains("nonce=\"" + nonce + "\"", WebUtility.HtmlDecode(script), StringComparison.Ordinal));

@@ -46,14 +46,17 @@ public static class AuthProviderEndpoints
 
         app.MapGet(ProvidersRoute, (AuthProviderState state) => TypedResults.Ok(state.Enabled))
             .AllowAnonymous()   // the login page asks before anyone is signed in
+            .DisableResponseCompression()
             .WithName("GetAuthProviders")
             .WithSummary("The active identity provider, as a list of at most one (E11.0).");
         app.MapGet(ChallengeRoute, Challenge)
             .AllowAnonymous()   // the way in for a redirect provider
+            .DisableResponseCompression()
             .WithName("ChallengeAuthProvider")
             .WithSummary("Sends the browser to a challenge provider; 404 when the provider is not enabled.");
         app.MapPost(CheckRoute, CheckAsync)
             .RequirePermission(Manage)
+            .DisableResponseCompression()
             .WithName("CheckAuthProvider")
             .WithSummary("Runs a provider's health check (discovery for OIDC); 404 for an unknown provider.")
             .Produces<AuthProviderHealth>(StatusCodes.Status200OK);

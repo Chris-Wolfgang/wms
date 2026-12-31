@@ -34,8 +34,10 @@ internal static class SaveRetry
     /// </summary>
     public static async Task<T> RunAsync<T>(WmsDbContext context, Func<Task<T>> operation, params string[] uniqueIndexes)
     {
-        for (var attempt = 1; ; attempt++)
+        var attempt = 0;
+        while (true)
         {
+            attempt++;
             try
             {
                 return await operation().ConfigureAwait(false);

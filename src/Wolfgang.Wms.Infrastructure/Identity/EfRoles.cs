@@ -120,10 +120,16 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task DeleteAsync(long roleId, string updatedBy, CancellationToken cancellationToken)
+    public Task DeleteAsync(long roleId, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
+        return SaveRetry.RunAsync(_context, () => DeleteOnceAsync(roleId, cancellationToken));   // a user signing in at this moment writes the row the revocation writes
+    }
 
+
+
+    private async Task<int> DeleteOnceAsync(long roleId, CancellationToken cancellationToken)
+    {
         var role = await RequireRoleAsync(roleId, track: true, cancellationToken).ConfigureAwait(false);
         RequireEditable(role);
         var assignments = await _context.Set<UserRole>().Where(a => a.RoleId == roleId).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -136,7 +142,7 @@ public sealed class EfRoles : IRoles
         _context.Set<UserRole>().RemoveRange(assignments);
         _context.Set<RolePermission>().RemoveRange(role.Permissions);
         _context.Set<Role>().Remove(role);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -152,10 +158,16 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task<RoleAssignmentInfo> AssignAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
+    public Task<RoleAssignmentInfo> AssignAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
+        return SaveRetry.RunAsync(_context, () => AssignOnceAsync(userId, roleId, siteId, expiresAt, updatedBy, cancellationToken));
+    }
 
+
+
+    private async Task<RoleAssignmentInfo> AssignOnceAsync(long userId, long roleId, long? siteId, DateTimeOffset? expiresAt, string updatedBy, CancellationToken cancellationToken)
+    {
         if (!await _context.Users.AnyAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false))
         {
             throw new AuthException(RoleErrorCodes.UserNotFound, $"User {userId} does not exist.", userId);
@@ -182,15 +194,21 @@ public sealed class EfRoles : IRoles
 
 
     /// <inheritdoc/>
-    public async Task UnassignAsync(long assignmentId, string updatedBy, CancellationToken cancellationToken)
+    public Task UnassignAsync(long assignmentId, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
+        return SaveRetry.RunAsync(_context, () => UnassignOnceAsync(assignmentId, cancellationToken));
+    }
 
+
+
+    private async Task<int> UnassignOnceAsync(long assignmentId, CancellationToken cancellationToken)
+    {
         var assignment = await _context.Set<UserRole>().SingleOrDefaultAsync(a => a.Id == assignmentId, cancellationToken).ConfigureAwait(false)
             ?? throw new AuthException(RoleErrorCodes.AssignmentNotFound, $"Assignment {assignmentId} does not exist.", assignmentId);
         _context.Set<UserRole>().Remove(assignment);
         await RevokeSessionsAsync(assignment.UserId, _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
 

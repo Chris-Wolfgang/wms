@@ -37,6 +37,7 @@ public sealed class IntegritySigningInterceptor : SaveChangesInterceptor
 
         if (eventData.Context is { } context)
         {
+            _unsigned.Remove(context);   // left by a save that lost a race: EF reports a concurrency failure without SaveChangesFailed
             var pending = Pending(context);
             if (pending.Count > 0)
             {

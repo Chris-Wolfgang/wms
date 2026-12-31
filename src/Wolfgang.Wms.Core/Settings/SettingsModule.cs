@@ -187,8 +187,13 @@ public static class SettingsModule
 
 
 
+    /// <summary>
+    /// The value with the stored row's version as its tag. Never <c>304</c>: the tag is for <c>If-Match</c>, and the
+    /// effective value also depends on the scopes above, which change without touching this row.
+    /// </summary>
     private static IResult WithEtag(HttpContext http, SettingValue value)
     {
+        http.Response.Headers.CacheControl = CacheControl.Api;
         if (value.Etag is not null)
         {
             http.Response.Headers.ETag = value.Etag;

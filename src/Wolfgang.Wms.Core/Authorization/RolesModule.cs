@@ -74,7 +74,11 @@ public static class RolesModule
             .RequirePermission(Read)
             .WithName("ListRoles")
             .WithSummary("Every role: built-in first, then by name.");
-        app.MapGet(RoleRoute, async (HttpContext http, long roleId, IRoles roles, CancellationToken cancellationToken) => WithEtag(http, await roles.FindAsync(roleId, cancellationToken).ConfigureAwait(false)))
+        app.MapGet(RoleRoute, async (HttpContext http, long roleId, IRoles roles, CancellationToken cancellationToken) =>
+            {
+                var role = await roles.FindAsync(roleId, cancellationToken).ConfigureAwait(false);
+                return ConditionalResults.GetOrNotModified(http.Request, EntityTag.FromRowVersion((ulong)role.RowVersion), () => TypedResults.Ok(role));
+            })
             .RequirePermission(Read)
             .WithName("GetRole")
             .WithSummary("One role; the ETag is the row's version.");

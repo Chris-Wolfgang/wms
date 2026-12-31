@@ -71,8 +71,28 @@ public sealed class RolesTests
         var custom = await AssertRoleManagementAsync(client, roles);
         await AssertStaleRoleVersionIsRefusedAsync(app.Services, custom);
         await AssertAssignmentsAsync(client, app, roles, custom);
+        await AssertAnUnchangedRoleIsNotSentAgainAsync(client);
         await AssertOneAssignmentPerScopeAsync(app.Services);
         await AssertStartupSeedingMayRaceAsync(client, app.Services);
+    }
+
+
+
+    private static async Task AssertAnUnchangedRoleIsNotSentAgainAsync(HttpClient client)
+    {
+        using var created = await client.PostAsync(new Uri("/api/v0/auth/roles", UriKind.Relative), Body(new RoleDraft("Cached", "x", [])));
+        var role = (await created.Content.ReadFromJsonAsync<RoleInfo>(Json))!;
+        var path = new Uri($"/api/v0/auth/roles/{role.Id}", UriKind.Relative);
+
+        using var full = await client.GetAsync(path);
+        using var conditional = new HttpRequestMessage(HttpMethod.Get, path);
+        conditional.Headers.TryAddWithoutValidation("If-None-Match", role.Etag);
+        using var unchanged = await client.SendAsync(conditional);
+
+        Assert.Equal(HttpStatusCode.OK, full.StatusCode);
+        Assert.Equal(role.Etag, full.Headers.ETag?.ToString());
+        Assert.True(full.Headers.CacheControl is { Private: true, NoCache: true });
+        Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
     }
 
 

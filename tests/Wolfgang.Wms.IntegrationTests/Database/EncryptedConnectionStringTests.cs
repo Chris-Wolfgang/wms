@@ -61,7 +61,8 @@ public sealed class EncryptedConnectionStringTests
             Assert.Equal(MigrateProgram.ExitOk, toolExit);
             Assert.Contains("Reachable: yes", output.ToString(), StringComparison.Ordinal);
 
-            await using var app = await StartHostAsync(provider, encrypted, trustServerCertificate, ring);
+            var runtime = KeyRing.CreateProtector(ring).Protect(await TestLogins.CreateRuntimeAsync(provider, connectionString));   // the host's own login: data rights only
+            await using var app = await StartHostAsync(provider, runtime, trustServerCertificate, ring);
             using var client = app.GetTestClient();
             using var response = await client.GetAsync(new Uri("/api/v0/system/schema", UriKind.Relative));
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);

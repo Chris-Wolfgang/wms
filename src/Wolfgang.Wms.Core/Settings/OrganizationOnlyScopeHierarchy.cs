@@ -5,9 +5,9 @@ using Wolfgang.Wms.Domain.Settings;
 namespace Wolfgang.Wms.Core.Settings;
 
 /// <summary>
-/// The hierarchy before sites, zones and SKUs exist as entities (E6.3): a site's parent is the organisation,
-/// a zone's or a SKU's site is unknown (so they inherit the default until E7), and nothing has children to
-/// cascade to. Replaced by the entity-backed hierarchy in E7.1.
+/// The hierarchy while sites, zones and SKUs are not entities yet: a site's parent is the organisation, a zone's or a
+/// SKU's site is unknown (so they inherit the default), and nothing has children to cascade to. A host that knows its
+/// scopes registers its own hierarchy, which the cascade (E7) then follows.
 /// </summary>
 public sealed class OrganizationOnlyScopeHierarchy : ISettingScopeHierarchy
 {

@@ -21,7 +21,7 @@ public sealed class AotSmokeCoverageTests
 
     private static readonly Regex[] AotSensitivePatterns =
     [
-        new(@"\.(GetFields|GetProperties|GetMethods?|GetMembers?|GetConstructors?|GetInterfaces|GetTypes|GetExportedTypes)\(", Options, Timeout),
+        new(@"\.(GetFields?|GetProperty|GetProperties|GetEvents?|GetNestedTypes?|GetMethods?|GetMembers?|GetConstructors?|GetInterfaces|GetTypes|GetExportedTypes)\(", Options, Timeout),
         new(@"\.GetCustomAttributes?\b", Options, Timeout),
         new(@"\bType\.GetType\(", Options, Timeout),
         new(@"\bActivator\.", Options, Timeout),
@@ -73,6 +73,10 @@ public sealed class AotSmokeCoverageTests
 
     [Theory]
     [InlineData("var fields = definitions.GetFields(flags);")]
+    [InlineData("var field = type.GetField(name);")]
+    [InlineData("var property = type.GetProperty(name);")]
+    [InlineData("var raised = type.GetEvent(name);")]
+    [InlineData("var nested = type.GetNestedTypes(flags);")]
     [InlineData("var token = member.MetadataToken;")]
     [InlineData("var json = JsonSerializer.Serialize(value, Context.Default.Value);")]
     [InlineData("section.Bind(options);")]

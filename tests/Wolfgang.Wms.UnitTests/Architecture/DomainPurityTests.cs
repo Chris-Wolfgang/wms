@@ -11,7 +11,10 @@ namespace Wolfgang.Wms.UnitTests.Architecture;
 /// </summary>
 public sealed class DomainPurityTests
 {
-    private static readonly string[] AllowedReferencePrefixes =
+    /// <summary>
+    /// Whole assembly names: a prefix would also admit <c>System.Linq.Parallel</c> or <c>System.Linq.Expressions</c>.
+    /// </summary>
+    private static readonly string[] AllowedReferences =
     [
         "System.Runtime",
         "System.Collections",
@@ -21,13 +24,16 @@ public sealed class DomainPurityTests
         "Wolfgang.TryPattern",
     ];
 
-    private static readonly string[] ForbiddenCallNamespaces =
+    /// <summary>
+    /// Namespaces, or single types, matched as prefixes of the called type's full name.
+    /// </summary>
+    private static readonly string[] ForbiddenCallTargets =
     [
-        "System.IO",
-        "System.Net",
-        "System.Data",
+        "System.IO.",
+        "System.Net.",
+        "System.Data.",
         "System.Diagnostics.Process",
-        "System.Threading.Tasks",
+        "System.Threading.Tasks.",
     ];
 
 
@@ -46,6 +52,7 @@ public sealed class DomainPurityTests
         var found = NonAllowListedReferencesOf(typeof(DomainPurityTests).Assembly);
 
         Assert.Contains("xunit.core", found);
+        Assert.Contains("System.Linq.Expressions", found);   // starts with an allowed name, and is not allowed
     }
 
 
@@ -87,7 +94,7 @@ public sealed class DomainPurityTests
 
 
     [Fact]
-    public async Task Forbidden_call_scan_finds_file_system_and_task_calls_in_a_sample()
+    public async Task Forbidden_call_scan_finds_file_system_process_and_task_calls_in_a_sample()
     {
         var found = ForbiddenCallsIn([typeof(ImpureSample), typeof(ISampleContract)]);
 
@@ -96,12 +103,15 @@ public sealed class DomainPurityTests
             [
                 "Wolfgang.Wms.UnitTests.Architecture.ImpureSample.CheckFile -> System.IO.File.Exists",
                 "Wolfgang.Wms.UnitTests.Architecture.ImpureSample.Delay -> System.Threading.Tasks.Task.Delay",
+                "Wolfgang.Wms.UnitTests.Architecture.ImpureSample.StartedAt -> System.Diagnostics.Process.GetCurrentProcess",
+                "Wolfgang.Wms.UnitTests.Architecture.ImpureSample.StartedAt -> System.Diagnostics.Process.get_StartTime",
                 "Wolfgang.Wms.UnitTests.Architecture.ImpureSample.Value -> System.Threading.Tasks.ValueTask.FromResult",
             ],
             found
         );
         Assert.False(ImpureSample.CheckFile(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         Assert.Equal([0, 1, 2, 3, 4, -1], Enumerable.Range(0, 6).Select(ImpureSample.Classify));
+        Assert.True(ImpureSample.StartedAt() <= DateTime.Now);
         Assert.True(ImpureSample.Delay().IsCompleted);
         Assert.Equal(7, await ImpureSample.Value());
     }
@@ -145,7 +155,7 @@ public sealed class DomainPurityTests
         return assembly
             .GetReferencedAssemblies()
             .Select(a => a.Name ?? string.Empty)
-            .Where(name => !AllowedReferencePrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))
+            .Where(name => !AllowedReferences.Contains(name, StringComparer.Ordinal)
                         && !(instrumented && InstrumentationReferences.Contains(name, StringComparer.Ordinal)))
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -181,8 +191,8 @@ public sealed class DomainPurityTests
     {
         return types
             .SelectMany(IlCallScanner.CallsIn)
-            .Where(c => c.Callee.DeclaringType?.Namespace is { } ns
-                        && ForbiddenCallNamespaces.Any(f => ns.StartsWith(f, StringComparison.Ordinal)))
+            .Where(c => c.Callee.DeclaringType?.FullName is { } type
+                        && ForbiddenCallTargets.Any(f => type.StartsWith(f, StringComparison.Ordinal)))
             .Select(c => $"{c.Caller.DeclaringType!.FullName}.{c.Caller.Name} -> {c.Callee.DeclaringType!.FullName}.{c.Callee.Name}")
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
@@ -292,7 +302,7 @@ internal interface ISampleContract
 
 
 /// <summary>
-/// Positive-control fixture for <see cref="DomainPurityTests"/>: file I/O, an awaitable, a two-byte opcode
+/// Positive-control fixture for <see cref="DomainPurityTests"/>: file I/O, a process, an awaitable, a two-byte opcode
 /// (<c>ceq</c>) and a jump-table <c>switch</c>, so every path of the IL walker is exercised.
 /// </summary>
 internal static class ImpureSample
@@ -300,6 +310,14 @@ internal static class ImpureSample
     internal static bool CheckFile(string path)
     {
         return File.Exists(path);
+    }
+
+
+
+    internal static DateTime StartedAt()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        return process.StartTime;
     }
 
 

@@ -71,7 +71,10 @@ public sealed class EfSettingsTests
 
     private static async Task AssertSettingsAsync(string provider, string connectionString, bool trustServerCertificate)
     {
-        await using var app = await StartHostAsync(provider, connectionString, trustServerCertificate);
+        await TestMigrations.ApplyAsync(provider, connectionString);
+        var runtime = await TestLogins.CreateRuntimeAsync(provider, connectionString);   // data rights only, like the API's service account
+
+        await using var app = await StartHostAsync(provider, runtime, trustServerCertificate);
         using var client = app.GetTestClient();
         client.DefaultRequestHeaders.Add("Cookie", await TestSessions.SignInAsAdministratorAsync(client));   // E10.1: settings need settings.read/settings.write
         Assert.NotEmpty(await TestSessions.SignInAsAdministratorAsync(client));   // a second sign-in after the password change takes the other path

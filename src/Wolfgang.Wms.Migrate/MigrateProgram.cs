@@ -224,7 +224,7 @@ public static class MigrateProgram
     {
         try
         {
-            var resolved = configuration ?? DefaultConfiguration();
+            var resolved = configuration ?? DefaultConfiguration(Directory.GetCurrentDirectory());
             return (resolved, Options(command, resolved));
         }
         catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
@@ -238,12 +238,16 @@ public static class MigrateProgram
 
 
 
-    private static IConfiguration DefaultConfiguration()
+    /// <summary>
+    /// What the tool reads when it is given no configuration: <c>appsettings.json</c> in <paramref name="basePath"/>,
+    /// overridden by the environment variables that start with <paramref name="environmentPrefix"/>, like the hosts.
+    /// </summary>
+    internal static IConfiguration DefaultConfiguration(string basePath, string environmentPrefix = "")
     {
         return new ConfigurationBuilder()
-            .SetBasePath(Directory.GetCurrentDirectory())
+            .SetBasePath(basePath)
             .AddJsonFile("appsettings.json", optional: true)
-            .AddEnvironmentVariables()
+            .AddEnvironmentVariables(environmentPrefix)
             .Build();
     }
 

@@ -1,33 +1,31 @@
 // Copyright (c) Chris Wolfgang. All rights reserved. SPDX-License-Identifier: LicenseRef-TBD
 
-using System.Text;
 using Microsoft.Extensions.Configuration;
 using Wolfgang.Wms.Infrastructure.Database;
 using Wolfgang.Wms.Infrastructure.Secrets;
+using Wolfgang.Wms.Migrate;
 
 namespace Wolfgang.Wms.UnitTests.Configuration;
 
 /// <summary>
 /// E8.4: environment variables (<c>Wms__Database__ConnectionString</c>, <c>Wms__DataProtection__KeyRingPath</c>)
-/// override the appsettings values, the way the hosts' configuration is layered, so container secret stores
-/// can supply them.
+/// override the appsettings values, so container secret stores can supply them. Checked through the loader
+/// <c>wms-migrate</c> uses; the hosts use the framework's default order, which is the same.
 /// </summary>
 public sealed class EnvironmentOverridesTests
 {
     [Fact]
-    public void Environment_variables_win_over_appsettings_for_the_connection_string_and_the_key_ring_path()
+    public async Task Environment_variables_win_over_appsettings_for_the_connection_string_and_the_key_ring_path()
     {
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""{ "Wms": { "Database": { "Provider": "PostgreSql", "ConnectionString": "Host=file" }, "DataProtection": { "KeyRingPath": "/from-file" } } }"""));
+        var folder = Directory.CreateTempSubdirectory("wms-config-");
         var database = new DatabaseOptions();
         var keyRing = new KeyRingOptions();
         Environment.SetEnvironmentVariable("WMSTEST_Wms__Database__ConnectionString", "Host=env");
         Environment.SetEnvironmentVariable("WMSTEST_Wms__DataProtection__KeyRingPath", "/from-env");
         try
         {
-            var configuration = new ConfigurationBuilder()
-                .AddJsonStream(stream)
-                .AddEnvironmentVariables("WMSTEST_")   // the hosts add environment variables after appsettings*.json
-                .Build();
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "appsettings.json"), """{ "Wms": { "Database": { "Provider": "PostgreSql", "ConnectionString": "Host=file" }, "DataProtection": { "KeyRingPath": "/from-file" } } }""");
+            var configuration = MigrateProgram.DefaultConfiguration(folder.FullName, "WMSTEST_");   // a prefix of its own, so no other test sees these
             configuration.GetSection(DatabaseOptions.SectionName).Bind(database);
             configuration.GetSection(KeyRingOptions.SectionName).Bind(keyRing);
         }
@@ -35,6 +33,7 @@ public sealed class EnvironmentOverridesTests
         {
             Environment.SetEnvironmentVariable("WMSTEST_Wms__Database__ConnectionString", null);
             Environment.SetEnvironmentVariable("WMSTEST_Wms__DataProtection__KeyRingPath", null);
+            folder.Delete(recursive: true);
         }
 
         Assert.Equal("Host=env", database.ConnectionString);

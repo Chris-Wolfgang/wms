@@ -126,7 +126,7 @@ public sealed class EfRoles : IRoles
             permissions = _catalog.All.Select(p => p.Name).ToList();   // a copy of the administrator lists every permission explicitly, so it can be trimmed
         }
 
-        return await CreateAsync(new RoleDraft(newName ?? string.Empty, source.Description, permissions), updatedBy, cancellationToken).ConfigureAwait(false);
+        return await CreateAsync(new RoleDraft(newName, source.Description, permissions), updatedBy, cancellationToken).ConfigureAwait(false);
     }
 
 
@@ -369,7 +369,7 @@ public sealed class EfRoles : IRoles
 
 
 
-    private void Replace(Role role, IReadOnlyList<string> permissions, bool validate = true)
+    private void Replace(Role role, IReadOnlyList<string?> permissions, bool validate = true)
     {
         var names = permissions.Select(p => p?.Trim() ?? string.Empty).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal).ToList();
         if (validate)

@@ -43,9 +43,10 @@ public sealed class ProtectedTextTests
     [Theory]
     [InlineData(null, "")]
     [InlineData("", "")]
-    [InlineData("abc", "abc…")]
+    [InlineData("abc", "(3 characters, not shown)")]
+    [InlineData("SuperSecret-Password-2026", "(25 characters, not shown)")]
     [InlineData("enc:v1:CfDJ8ABCDEFGH", "enc:v1:CfDJ8…")]
-    public void Mask_never_shows_a_whole_secret(string? text, string expected)
+    public void Mask_shows_the_start_of_ciphertext_and_nothing_of_a_plain_value(string? text, string expected)
     {
         Assert.Equal(expected, ProtectedText.Mask(text));
     }

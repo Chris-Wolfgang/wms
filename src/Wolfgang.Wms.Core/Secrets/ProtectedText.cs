@@ -1,5 +1,6 @@
 // Copyright (c) Chris Wolfgang. All rights reserved. SPDX-License-Identifier: LicenseRef-TBD
 
+using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Wolfgang.Wms.Core.Secrets;
@@ -80,7 +81,15 @@ public static class ProtectedText
 
 
     /// <summary>
-    /// A loggable form of a value: the prefix and the first few characters, never a whole secret.
+    /// How much of a protected value <see cref="Mask"/> shows: the marker and five characters.
+    /// </summary>
+    private const int MaskLength = 12;
+
+
+
+    /// <summary>
+    /// A loggable form of a value: the marker and the first few characters of the ciphertext of a protected one, enough
+    /// to find it, and nothing but the length of any other, since that is the secret itself.
     /// </summary>
     public static string Mask(string? text)
     {
@@ -89,6 +98,8 @@ public static class ProtectedText
             return string.Empty;
         }
 
-        return text.Length <= 12 ? text[..Math.Min(4, text.Length)] + "…" : text[..12] + "…";
+        return IsProtected(text)
+            ? text[..Math.Min(MaskLength, text.Length)] + "…"
+            : string.Create(CultureInfo.InvariantCulture, $"({text.Length} characters, not shown)");
     }
 }

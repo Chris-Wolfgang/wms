@@ -214,7 +214,8 @@ public sealed class IntegrityTests
 
     private static async Task<long> CreateRoleAsync(HttpClient client, string admin)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v0/auth/roles", UriKind.Relative)) { Content = Body(new RoleDraft("Readers", "reads roles", ["auth.roles.read"])) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v0/auth/roles", UriKind.Relative));
+        request.Content = Body(new RoleDraft("Readers", "reads roles", ["auth.roles.read"]));
         request.Headers.Add("Cookie", admin);
         using var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -225,7 +226,8 @@ public sealed class IntegrityTests
 
     private static async Task AssignAsync(HttpClient client, string admin, long userId, long roleId)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"/api/v0/auth/users/{userId}/roles", UriKind.Relative)) { Content = Body(new AssignRoleRequest(roleId)) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"/api/v0/auth/users/{userId}/roles", UriKind.Relative));
+        request.Content = Body(new AssignRoleRequest(roleId));
         request.Headers.Add("Cookie", admin);
         using var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

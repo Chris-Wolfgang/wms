@@ -31,9 +31,7 @@ public sealed class BootstrapConfigurationWarningTests : IClassFixture<WebApplic
     {
         var sink = new WarningSink();
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("""{ "Smtp": { "Host": "mail" } }"""));
-        using var host = _factory.WithWebHostBuilder(builder => builder
-            .ConfigureAppConfiguration(configuration => configuration.AddJsonStream(stream))
-            .ConfigureLogging(logging => logging.AddProvider(sink)));
+        using var host = HostWith(sink, stream);
         using var client = host.CreateClient();
 
         var warning = Assert.Single(sink.Warnings, w => w.Contains("unrecognised key", StringComparison.Ordinal));
@@ -46,13 +44,28 @@ public sealed class BootstrapConfigurationWarningTests : IClassFixture<WebApplic
     public void The_shipped_appsettings_raise_no_warning()
     {
         var sink = new WarningSink();
-        using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureLogging(logging => logging.AddProvider(sink)));
+        using var host = HostWith(sink, appsettings: null);
         using var client = host.CreateClient();
 
         Assert.DoesNotContain(sink.Warnings, w => w.Contains("unrecognised key", StringComparison.Ordinal));
         Assert.Null(sink.BeginScope("scope"));
         Assert.False(sink.IsEnabled(LogLevel.Information));
         sink.Dispose();
+    }
+
+
+
+    private WebApplicationFactory<Program> HostWith(WarningSink sink, Stream? appsettings)
+    {
+        return _factory.WithWebHostBuilder(builder => builder
+            .ConfigureAppConfiguration(configuration =>
+            {
+                if (appsettings is not null)
+                {
+                    configuration.AddJsonStream(appsettings);
+                }
+            })
+            .ConfigureLogging(logging => logging.AddProvider(sink)));
     }
 
 

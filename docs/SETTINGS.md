@@ -37,8 +37,8 @@ services.AddWmsModule(ModuleDescriptor.Create("picking").WithSettings(PickingSet
 ```
 
 `GET /api/v0/settings/registry` returns every entry (`name`, `kind`, `scopes`, `default`, `description`,
-`choices`, `requiresRestart`, `triggersDeviceResync`); a secret's default is masked. Values arrive with
-E6.3.
+`choices`, `requiresRestart`, `triggersDeviceResync`); a secret's default is masked. It needs
+`settings.read`.
 
 ## Stored text and codecs
 
@@ -65,7 +65,7 @@ validator) or null, and the registry's `Check(name, scope, text)` maps failures 
 ## Storage (E6.2)
 
 Values live in `core.setting`, one row per (scope type, scope id, key), on both engines through the normal
-migrations (`wms migrate`):
+migrations (`wms-migrate`, [MIGRATE.md](MIGRATE.md)):
 
 | Column | Meaning |
 |--------|---------|
@@ -74,7 +74,7 @@ migrations (`wms migrate`):
 | `configured_value` | What an administrator set at this scope as stored text; null when the scope inherits. |
 | `effective_value` | What applies at this scope after the cascade (E7.1); always present. |
 | `row_version` | The E6.2 "version": sequence-backed, reassigned by the trigger on every write; the concurrency token, the `ETag` and the device sync watermark. |
-| `updated_by`, `updated_at` | Who wrote the row last (a user id, or the service identity for a cascade) and when (UTC). |
+| `updated_by`, `updated_at` | Who wrote the row last (the signed-in user's name, or the service identity for a cascade) and when (UTC). |
 | `deleted_at` | Soft delete, so a reset reaches devices as a delta (E5.3). |
 
 The unique index `ux_setting_scope_type_scope_id_key` serves the accessor's lookup and enforces one row per
@@ -105,16 +105,16 @@ and the CLI all go through it, and nothing writes `core.setting` directly.
 - Secrets are masked in every `SettingValue` and stored encrypted (`enc:v1:`, E8.3) through `ISecretProtector`;
   only `GetAsync<SecretText>` sees the plain value.
 
-| Endpoint | Meaning |
-|----------|---------|
-| `GET /settings/registry` | Every registered setting (E6.1). |
-| `GET /settings/{scope}/{id}` | Every setting at a scope: `configuredValue`, `effectiveValue`, `inheritedFrom` (`organization`, `site:3`, `default` or null when configured here), `rowVersion`, `etag`, `updatedBy`, `updatedAt`. |
-| `GET /settings/{scope}/{id}/{key}` | One setting; the `ETag` header is the stored row's version. |
-| `PUT /settings/{scope}/{id}/{key}` | Body `{ "value": "text" }` (null resets). `If-Match` with the row's tag is required once a row exists (428/412, E5.2); the first write at a scope has no row. |
-| `DELETE /settings/{scope}/{id}/{key}` | Reset to inherit; same `If-Match` rule. |
+| Endpoint | Permission | Meaning |
+|----------|------------|---------|
+| `GET /settings/registry` | `settings.read` | Every registered setting (E6.1). |
+| `GET /settings/{scope}/{id}` | `settings.read` | Every setting at a scope: `configuredValue`, `effectiveValue`, `inheritedFrom` (`organization`, `site:3`, `default` or null when configured here), `rowVersion`, `etag`, `updatedBy`, `updatedAt`. |
+| `GET /settings/{scope}/{id}/{key}` | `settings.read` | One setting; the `ETag` header is the stored row's version. |
+| `PUT /settings/{scope}/{id}/{key}` | `settings.write` | Body `{ "value": "text" }` (null resets). `If-Match` with the row's tag is required once a row exists (428/412, E5.2); the first write at a scope has no row. |
+| `DELETE /settings/{scope}/{id}/{key}` | `settings.write` | Reset to inherit; same `If-Match` rule. |
 
-`{scope}` is `organization` (id 0), `site`, `zone` or `sku`. Writes record the caller as `updatedBy`
-(`anonymous` until E9).
+`{scope}` is `organization` (id 0), `site`, `zone` or `sku`. A request without a session answers
+`401 auth.not_signed_in`; a write records the signed-in user's name as `updatedBy`.
 
 ## Audit (E6.4)
 
@@ -156,4 +156,4 @@ entities.
 A value lives at a `SettingScopeRef`: a scope type (`organization`, `site`, `zone`, `sku`) and the id of the
 site, zone or SKU (0 for the single organisation). Values cascade organisation → site → zone, or
 organisation → site → SKU for product policies; a child without its own configured value takes its parent's
-effective value. The cascade follows in E7.
+effective value (see "Cascade modes and inheritance on creation").

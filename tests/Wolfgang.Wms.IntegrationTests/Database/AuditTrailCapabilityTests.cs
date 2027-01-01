@@ -66,6 +66,7 @@ public sealed class AuditTrailCapabilityTests
 
         context.ChangeTracker.Clear();
         var fresh = await context.Parents.SingleAsync(p => p.Id == parent.Id);   // owned address comes along; children stay unloaded
+        Assert.Equal(("Main St", 2, 3), (fresh.Address.Street, fresh.Size.Width, fresh.Size.Height));
         context.Parents.Remove(fresh);   // children go by database cascade
         await context.SaveChangesAsync();
         var deleteHeaders = await context.Set<AuditHeader>().Where(h => h.Operation == AuditOperation.Delete).ToListAsync();

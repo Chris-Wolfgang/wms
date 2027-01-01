@@ -34,7 +34,7 @@ internal static class SettingCodecsSmoke
         Smoke.SequenceEqual([nameof(SettingKind.Enum)], [codec.Kind.ToString()]);
         Smoke.SequenceEqual(["Red", "Green", "Blue"], codec.Choices ?? []);
         Smoke.SequenceEqual(["Green"], [codec.Format(Shade.Green)]);
-        Smoke.SequenceEqual(["Blue"], [Parse(codec, "blue").ToString()]);
+        Smoke.SequenceEqual([Shade.Blue.ToString()], [Parse(codec, "blue").ToString()]);
         Rejects(codec, "1");
         Rejects(codec, "Purple");
     }
@@ -46,7 +46,7 @@ internal static class SettingCodecsSmoke
         var codec = SettingCodecs.Enum<Shade>();
 
         Smoke.SequenceEqual(["Red", "Green", "Blue"], codec.Choices ?? []);
-        Smoke.SequenceEqual(["Red"], [Parse(codec, "RED").ToString()]);
+        Smoke.SequenceEqual([Shade.Red.ToString()], [Parse(codec, "RED").ToString()]);
         Rejects(codec, "2");
     }
 

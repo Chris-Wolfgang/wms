@@ -181,6 +181,7 @@ public sealed class LocalAccountsTests
         Assert.All(wrong, result => Assert.Equal(LocalLoginOutcome.InvalidCredentials, result.Outcome));
         Assert.Equal(4, counted.FailedLoginCount);
         Assert.All(right, result => Assert.Equal(LocalLoginOutcome.Success, result.Outcome));
+        Assert.All(right, result => Assert.False(result.User!.IsDisabled));
         Assert.Equal(0, reset.FailedLoginCount);
     }
 

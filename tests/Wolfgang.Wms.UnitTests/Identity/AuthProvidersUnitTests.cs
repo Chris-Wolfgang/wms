@@ -106,7 +106,9 @@ public sealed class AuthProvidersUnitTests
         var result = await scope.ServiceProvider.GetRequiredService<IAuthenticationService>().AuthenticateAsync(http, "fake");
         Assert.True(result.None);   // the dynamically added scheme resolves to the provider's handler
         Assert.True((await fake.CheckAsync(provider, CancellationToken.None)).Healthy);
-        Assert.Equal("sub", fake.Identify(new ClaimsPrincipal()).Subject);
+        var person = fake.Identify(new ClaimsPrincipal());
+        Assert.Equal(("sub", "user", "User"), (person.Subject, person.UserName, person.DisplayName));
+        Assert.Empty(person.Groups);
     }
 
 

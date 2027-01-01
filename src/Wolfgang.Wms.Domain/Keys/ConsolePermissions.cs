@@ -10,19 +10,19 @@ namespace Wolfgang.Wms.Domain.Keys;
 public static class ConsolePermissions
 {
     /// <summary>Enter the Configure workspace.</summary>
-    public static readonly Permission EnterConfigure = For("configure", "Configure", []);
+    public static readonly Permission EnterConfigure = Create("configure", "Configure", []);
 
     /// <summary>Enter the Supervise workspace.</summary>
-    public static readonly Permission EnterSupervise = For("supervise", "Supervise", [BuiltInRole.Supervisor]);
+    public static readonly Permission EnterSupervise = Create("supervise", "Supervise", [BuiltInRole.Supervisor]);
 
     /// <summary>Enter the Resolve workspace.</summary>
-    public static readonly Permission EnterResolve = For("resolve", "Resolve", [BuiltInRole.Supervisor, BuiltInRole.Resolver]);
+    public static readonly Permission EnterResolve = Create("resolve", "Resolve", [BuiltInRole.Supervisor, BuiltInRole.Resolver]);
 
     /// <summary>Enter the Report workspace.</summary>
-    public static readonly Permission EnterReport = For("report", "Report", [BuiltInRole.Supervisor, BuiltInRole.Support, BuiltInRole.Viewer]);
+    public static readonly Permission EnterReport = Create("report", "Report", [BuiltInRole.Supervisor, BuiltInRole.Support, BuiltInRole.Viewer]);
 
     /// <summary>Enter the Insights workspace.</summary>
-    public static readonly Permission EnterInsights = For("insights", "Insights", [BuiltInRole.Supervisor, BuiltInRole.Viewer]);
+    public static readonly Permission EnterInsights = Create("insights", "Insights", [BuiltInRole.Supervisor, BuiltInRole.Viewer]);
 
 
 
@@ -40,18 +40,17 @@ public static class ConsolePermissions
     /// <exception cref="ArgumentException"><paramref name="name"/> or <paramref name="title"/> is null or blank.</exception>
     public static Permission For(string name, string title)
     {
-        return For(name, title, []);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+
+        var permission = Create(name, title, []);
+        return All.FirstOrDefault(p => string.Equals(p.Name, permission.Name, StringComparison.Ordinal)) ?? permission;
     }
 
 
 
-    private static Permission For(string name, string title, IReadOnlyList<BuiltInRole> defaultRoles)
+    private static Permission Create(string name, string title, IReadOnlyList<BuiltInRole> defaultRoles)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
-
-        var permissionName = "workspace." + name + ".enter";
-        return All?.FirstOrDefault(p => string.Equals(p.Name, permissionName, StringComparison.Ordinal))
-            ?? new Permission(permissionName, $"Enter the {title} workspace") { DefaultRoles = defaultRoles };
+        return new Permission("workspace." + name + ".enter", $"Enter the {title} workspace") { DefaultRoles = defaultRoles };
     }
 }

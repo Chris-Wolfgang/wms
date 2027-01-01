@@ -106,11 +106,19 @@ public static class SettingCodecs
 
 
 
+    // A caller without nullable annotations can still format a null string.
+    private static string TextOrEmpty(string? text)
+    {
+        return text ?? string.Empty;
+    }
+
+
+
     private static SettingCodec<T>? CreateTextual<T>()
     {
         if (typeof(T) == typeof(string))
         {
-            return As<T, string>(new SettingCodec<string>(SettingKind.String, v => v ?? string.Empty, (t, [MaybeNullWhen(false)] out v) => { v = t; return true; }));
+            return As<T, string>(new SettingCodec<string>(SettingKind.String, TextOrEmpty, (t, [MaybeNullWhen(false)] out v) => { v = t; return true; }));
         }
 
         if (typeof(T) == typeof(TimeSpan))

@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Wolfgang.Wms.Core.Api;
 using Wolfgang.Wms.Core.Authorization;
 using Wolfgang.Wms.Core.Http;
 using Wolfgang.Wms.Domain.Keys;

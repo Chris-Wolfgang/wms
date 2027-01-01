@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wolfgang.Wms.Core.Http;
-using Wolfgang.Wms.Core.Identity;
 using Wolfgang.Wms.Core.Modules;
 using Wolfgang.Wms.Domain.Keys;
 

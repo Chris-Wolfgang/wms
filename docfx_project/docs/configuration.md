@@ -28,6 +28,19 @@ Examples:
 { "Wms": { "Database": { "Provider": "PostgreSql", "ConnectionString": "Host=db;Database=wms;Username=wms;Password=…" } } }
 ```
 
+## The first administrator
+
+| Key | Values | Notes |
+|-----|--------|-------|
+| `Wms:Bootstrap:AdminUserName` | A user name | The name of the administrator the server creates on its first start with a database, `admin` when not set. Read once: it is ignored as soon as a local administrator exists. See [First sign-in](bootstrap.md#first-sign-in). |
+| `Wms:Auth:ForceLocal` | `true` or `false` (default) | An emergency override: only sign-in with a local account works while it is `true`. For when the identity provider is unavailable; not the normal way to choose one. |
+
+## Behind a reverse proxy
+
+| Key | Values | Notes |
+|-----|--------|-------|
+| `Wms:Hosting:BehindProxy` | `true` or `false` (default) | Set it to `true` for the API and the console when Caddy, IIS or an ingress terminates TLS in front of them. They then take the scheme, host and client address from the `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For` headers. Left `false` behind a proxy, session cookies are not marked secure and every user shares the proxy's address, and with it one limit on sign-in attempts. The proxy must be the only way in and must remove those headers from what clients send. |
+
 ## Keeping the connection string secret
 
 | Key | Values | Notes |

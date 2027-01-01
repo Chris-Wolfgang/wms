@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Wolfgang.AuditTrail;
 using Wolfgang.Wms.Core.Authorization;
 using Wolfgang.Wms.Core.Identity;
 using Wolfgang.Wms.Core.Modules;
@@ -127,6 +128,8 @@ public sealed class IntegrityUnitTests
         Assert.True(await signer.IsValidAsync(user, "core.user", CancellationToken.None));
         Assert.Throws<ArgumentNullException>(() => interceptor.SavingChanges(null!, default));
         await Assert.ThrowsAsync<ArgumentNullException>(async () => await interceptor.SavingChangesAsync(null!, default, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => interceptor.OnAuditRowsWrittenAsync(null!, CancellationToken.None));
+        Assert.Null(Record.Exception(() => interceptor.OnAuditRowsWritten(null!)));   // a synchronous save of a signed row is refused before this
         Assert.Throws<ArgumentNullException>(() => new IntegritySigningInterceptor(null!));
     }
 
@@ -147,7 +150,7 @@ public sealed class IntegrityUnitTests
         Assert.Same(signer, provider.GetRequiredService<IIntegritySigner>());
         Assert.Same(job, provider.GetServices<IHostedService>().OfType<IntegrityVerificationJob>().Single());
         Assert.Null(job.LastResult);
-        Assert.NotNull(provider.GetRequiredService<IntegritySigningInterceptor>());
+        Assert.Same(provider.GetRequiredService<IntegritySigningInterceptor>(), Assert.Single(provider.GetServices<IAuditRowsWrittenHook>()));   // one instance: the interceptor lists the new rows, the hook signs them
         Assert.Throws<ArgumentNullException>(() => IntegrityServiceCollectionExtensions.AddWmsIntegritySigning(null!));
         Assert.Throws<ArgumentNullException>(() => IntegrityServiceCollectionExtensions.AddWmsIntegrityVerification(null!));
         Assert.Throws<ArgumentNullException>(() => new IntegritySigner(null!, NullLogger<IntegritySigner>.Instance));

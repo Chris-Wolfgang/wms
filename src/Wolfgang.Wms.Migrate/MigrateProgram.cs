@@ -100,6 +100,11 @@ public static class MigrateProgram
     /// </summary>
     private static async Task<int> ExecuteAsync(MigrateCommandLine command, IConfiguration configuration, DatabaseOptions options, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
+        if (command.Script)
+        {
+            options.ConnectionString = null;   // a script opens no connection, so an encrypted string needs no key ring here
+        }
+
         var builder = new DbContextOptionsBuilder<WmsDbContext>();
         try
         {

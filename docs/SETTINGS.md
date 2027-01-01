@@ -119,7 +119,8 @@ and the CLI all go through it, and nothing writes `core.setting` directly.
 ## Audit (E6.4)
 
 Every change to `core.setting` is recorded by the AuditTrail library, not a hand-written table: `WmsDbContext`
-derives from `AuditingDbContext` (Model 1, required because the connection retries on transient failures),
+derives from `AuditingDbContext` (Model 1; the connection does not retry transient failures, because before
+AuditTrail 0.6.0 (AuditTrail#689) a replayed save lost the change and kept its audit rows),
 so each save writes one `core.audit_header` row per changed row (`user_id` = the host's application name,
 `on_behalf_of_user_id` = the signed-in user, entity, key, `I`/`U`/`D`, `transaction_id` shared by everything
 one save changed, `audited_at_utc`) and one `core.audit_detail` row per changed column, in the same

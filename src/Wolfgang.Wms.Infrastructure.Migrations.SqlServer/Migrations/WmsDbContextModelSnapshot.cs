@@ -17,10 +17,12 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.HasSequence("audit_header_AuditSeq", "core");
 
             modelBuilder.HasSequence("row_version_seq", "wms");
 
@@ -73,8 +75,8 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
                     b.Property<string>("ValueType")
                         .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)")
                         .HasColumnName("value_type");
 
                     b.HasKey("DetailId")
@@ -94,6 +96,12 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                     b.Property<Guid>("HeaderId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("header_id");
+
+                    b.Property<long>("AuditSeq")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("audit_seq")
+                        .HasDefaultValueSql("NEXT VALUE FOR [core].[audit_header_AuditSeq]");
 
                     b.Property<DateTime>("AuditedAtUtc")
                         .HasPrecision(6)
@@ -118,6 +126,11 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                         .HasColumnType("nvarchar(256)")
                         .HasColumnName("entity_type");
 
+                    b.Property<DateTime?>("OccurredAtUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime2(6)")
+                        .HasColumnName("occurred_at_utc");
+
                     b.Property<string>("OnBehalfOfUserId")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)")
@@ -128,6 +141,12 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                         .HasMaxLength(1)
                         .HasColumnType("nvarchar(1)")
                         .HasColumnName("operation");
+
+                    b.Property<int>("Ordinal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("ordinal");
 
                     b.Property<Guid>("TransactionId")
                         .HasColumnType("uniqueidentifier")
@@ -142,6 +161,15 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
                     b.HasKey("HeaderId")
                         .HasName("pk_audit_header");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("HeaderId"), false);
+
+                    b.HasIndex("AuditSeq")
+                        .IsUnique()
+                        .HasDatabaseName("ux_audit_header_audit_seq");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("AuditSeq"));
+                    SqlServerIndexBuilderExtensions.HasFillFactor(b.HasIndex("AuditSeq"), 100);
+
                     b.HasIndex("AuditedAtUtc")
                         .HasDatabaseName("ix_audit_header_audited_at_utc");
 
@@ -150,6 +178,9 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
                     b.HasIndex("EntityType", "EntityKey")
                         .HasDatabaseName("ix_audit_header_entity_type_entity_key");
+
+                    b.HasIndex("TransactionId", "Ordinal")
+                        .HasDatabaseName("ix_audit_header_transaction_id_ordinal");
 
                     b.ToTable("audit_header", "core");
                 });
@@ -498,6 +529,11 @@ namespace Wolfgang.Wms.Infrastructure.Migrations.SqlServer.Migrations
 
                     b.HasIndex("RowVersion")
                         .HasDatabaseName("ix_user_role_row_version");
+
+                    b.HasIndex("UserId", "RoleId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_user_role_user_id_role_id")
+                        .HasFilter("site_id IS NULL");
 
                     b.HasIndex("UserId", "RoleId", "SiteId")
                         .IsUnique()

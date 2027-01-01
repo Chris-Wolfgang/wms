@@ -166,11 +166,12 @@ public static class DatabaseServiceCollectionExtensions
 
         return options.ParsedProvider switch
         {
-            // Both providers retry transient failures, which is safe because the audited context (E6.4) owns the
-            // execution-strategy wrap. PostgreSQL batches are capped at 100 rows, where AuditTrail's own benchmarks
+            // Neither provider retries transient failures: before AuditTrail 0.6.0 a replayed save of the audited context
+            // (E6.4) committed the audit rows without the change and reported success (Chris-Wolfgang/AuditTrail#689).
+            // 0.6.0 restores the change tracker first, so retries can come back, as a change with tests of its own. PostgreSQL batches are capped at 100 rows, where AuditTrail's own benchmarks
             // stop paying off.
-            DatabaseProvider.SqlServer => builder.UseSqlServer(connectionString, sql => sql.MigrationsAssembly(SqlServerMigrationsAssembly).MigrationsHistoryTable(HistoryTable, HistorySchema).EnableRetryOnFailure()),
-            DatabaseProvider.PostgreSql => builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(PostgreSqlMigrationsAssembly).MigrationsHistoryTable(HistoryTable, HistorySchema).EnableRetryOnFailure().MaxBatchSize(WmsAuditing.PostgreSqlMaxBatchSize)),
+            DatabaseProvider.SqlServer => builder.UseSqlServer(connectionString, sql => sql.MigrationsAssembly(SqlServerMigrationsAssembly).MigrationsHistoryTable(HistoryTable, HistorySchema)),
+            DatabaseProvider.PostgreSql => builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(PostgreSqlMigrationsAssembly).MigrationsHistoryTable(HistoryTable, HistorySchema).MaxBatchSize(WmsAuditing.PostgreSqlMaxBatchSize)),
             _ => throw new InvalidOperationException($"{DatabaseOptions.SectionName}:Provider '{options.Provider}' cannot host a database context."),
         };
     }

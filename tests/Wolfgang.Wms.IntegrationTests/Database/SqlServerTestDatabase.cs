@@ -101,15 +101,16 @@ public sealed class SqlServerTestDatabase : IAsyncDisposable
     /// <summary>
     /// The container path of <see cref="StartAsync"/> regardless of <see cref="EnvironmentVariable"/>: a container
     /// of <paramref name="image"/> labelled <see cref="RunLabel"/>=<paramref name="runId"/>, then the database
-    /// <paramref name="name"/> in it. A container whose database could not be created is disposed before the
-    /// exception leaves.
+    /// <paramref name="name"/> in it. <paramref name="edition"/> is the engine's edition.
+    /// A container that did not become ready, or whose database could not be created, is disposed before the exception
+    /// leaves.
     /// </summary>
-    internal static async Task<SqlServerTestDatabase> StartInContainerAsync(string image, string name, string runId, CancellationToken cancellationToken)
+    internal static async Task<SqlServerTestDatabase> StartInContainerAsync(string image, string name, string runId, CancellationToken cancellationToken, string edition = "Developer")
     {
-        var container = new MsSqlBuilder(image).WithLabel(RunLabel, runId).Build();
-        await container.StartAsync(cancellationToken);
+        var container = new MsSqlBuilder(image).WithEnvironment("MSSQL_PID", edition).WithLabel(RunLabel, runId).Build();
         try
         {
+            await container.StartAsync(cancellationToken);   // inside: a readiness wait that fails leaves the engine running
             await CreateAsync(container.GetConnectionString(), name, cancellationToken);
         }
         catch

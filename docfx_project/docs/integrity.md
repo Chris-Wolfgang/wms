@@ -49,8 +49,8 @@ grants nothing.
 
 Every signature also covers the row's server-assigned id, so a row's content and signature cannot be
 moved to another id: swapping two users' rows would otherwise put a known password on the id that holds
-the grants. A new row is inserted unsigned and signed by a second save as soon as the insert has given it
-an id; if the process stops between the two, the new row fails verification and has to be recreated. The
+the grants. A new row is signed as soon as the insert has given it an id, in the same transaction: the
+row and its signature commit together, and if signing fails the row is not saved. The
 signature column is `signature` (base64, 44 characters), never audited.
 
 ## The key

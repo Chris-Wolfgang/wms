@@ -23,10 +23,10 @@ and integrations.
 - **The handheld app.** An Android app with a landing page and nothing behind it yet: it talks to no endpoint.
   On the server, the version-policy hook exists and accepts every version; see
   [Device app version](device-app-version.md) for what that will become.
-- **The API.** Versioned under `/api/v0` and documented by a committed OpenAPI document. Today it serves the root
-  and the schema-status endpoint; the conventions the module endpoints will follow (keyset paging, ETags with
-  `If-Match`, idempotency keys, problem details with stable error codes) are implemented as primitives and
-  documented, with no module endpoint using them yet.
+- **The API.** Versioned under `/api/v0` and documented by a committed OpenAPI document. Today it serves the
+  schema status, local sign-in and the session, roles and their assignments, and the settings with their
+  inheritance. Changes to roles and settings use ETags with `If-Match`, and errors are problem details with stable
+  codes. Keyset paging and idempotency keys are implemented and documented, and wait for the business modules.
 - **Your identifiers.** The rules for customer-supplied identifiers (formats, masks, GS1 structure) exist as domain
   code and are documented in [Your identifiers](identifiers.md); the intake endpoints and screens that will apply
   them to a label arrive with the modules.

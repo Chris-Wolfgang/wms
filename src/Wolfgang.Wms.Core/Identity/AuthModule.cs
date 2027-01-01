@@ -70,7 +70,7 @@ public static class AuthModule
         .WithEndpoints(MapEndpoints)
         .WithSettings(AuthSettings.All)
         .WithPermissions(Providers.AuthProviderEndpoints.Manage)
-        .WithErrorCodes(AuthErrorCodes.InvalidCredentials, AuthErrorCodes.LockedOut, AuthErrorCodes.Disabled, AuthErrorCodes.IntegrityFailure, AuthErrorCodes.ProviderNotEnabled, AuthErrorCodes.NotSignedIn, AuthErrorCodes.Forbidden, AuthErrorCodes.PasswordChangeRequired, AuthErrorCodes.PasswordRejected, AuthErrorCodes.Unavailable);
+        .WithErrorCodes(AuthErrorCodes.InvalidCredentials, AuthErrorCodes.LockedOut, AuthErrorCodes.TooManyAttempts, AuthErrorCodes.Disabled, AuthErrorCodes.IntegrityFailure, AuthErrorCodes.ProviderNotEnabled, AuthErrorCodes.NotSignedIn, AuthErrorCodes.Forbidden, AuthErrorCodes.PasswordChangeRequired, AuthErrorCodes.PasswordRejected, AuthErrorCodes.Unavailable);
 
 
 
@@ -88,6 +88,7 @@ public static class AuthModule
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = RejectAsync;
             options.AddPolicy(LoginRateLimit, context => RateLimitPartition.GetFixedWindowLimiter
             (
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -122,6 +123,18 @@ public static class AuthModule
         app.UseAuthorization();
         app.Use(RequirePasswordChangeAsync);
         return app;
+    }
+
+
+
+    private static async ValueTask RejectAsync(OnRejectedContext context, CancellationToken cancellationToken)
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(wait.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        await ApiProblems.Problem(AuthErrorCodes.TooManyAttempts).ExecuteAsync(context.HttpContext).ConfigureAwait(false);
     }
 
 
@@ -165,29 +178,38 @@ public static class AuthModule
 
 
 
+    /// <summary>
+    /// None of these answers is compressed: each may carry something secret next to text the caller chose (BREACH).
+    /// </summary>
     private static void MapEndpoints(IEndpointRouteBuilder app)
     {
         app.MapPost(LoginRoute, LoginAsync)
             .AllowAnonymous()   // the way in
             .RequireRateLimiting(LoginRateLimit)
+            .DisableResponseCompression()
             .WithName("LocalLogin")
             .WithSummary("Signs in a local account and sets the session cookie; 401 wrong credentials, 423 locked, 403 disabled.")
             .Produces(StatusCodes.Status200OK);
         app.MapPost(LogoutRoute, () => TypedResults.SignOut(authenticationSchemes: [CookieAuthenticationDefaults.AuthenticationScheme]))
             .AllowAnonymous()   // ending a session never needs one
+            .DisableResponseCompression()
             .WithName("Logout")
             .WithSummary("Ends the session.");
         app.MapGet(MeRoute, (HttpContext http) => TypedResults.Ok(Session(http)))
             .RequireAuthorization()
+            .DisableResponseCompression()
             .WithName("GetSession")
             .WithSummary("Who is signed in.");
         app.MapPost(PasswordRoute, ChangePasswordAsync)
             .RequireAuthorization()
+            .RequireRateLimiting(LoginRateLimit)   // it checks a password, like sign-in
+            .DisableResponseCompression()
             .WithName("ChangeLocalPassword")
-            .WithSummary("Replaces the signed-in local user's password; clears the must-change flag and refreshes the cookie.")
+            .WithSummary("Replaces the signed-in local user's password; clears the must-change flag and refreshes the cookie; 423 locked.")
             .Produces(StatusCodes.Status200OK);
         app.MapGet(PermissionsRoute, (PermissionCatalog catalog) => TypedResults.Ok(catalog.All))
             .RequireAuthorization()
+            .DisableResponseCompression()
             .WithName("GetPermissionCatalog")
             .WithSummary("Every permission the host knows, with its module (E10.1).");
         Providers.AuthProviderEndpoints.Map(app);   // E11.0
@@ -218,7 +240,12 @@ public static class AuthModule
         ArgumentNullException.ThrowIfNull(body);
 
         var userId = SessionClaims.UserIdOf(http.User) ?? throw new AuthException(AuthErrorCodes.NotSignedIn, "Sign in first.");
-        var outcome = await accounts.ChangePasswordAsync(userId, body.CurrentPassword ?? string.Empty, body.NewPassword ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        var (outcome, lockedUntil) = await accounts.ChangePasswordAsync(userId, body.CurrentPassword ?? string.Empty, body.NewPassword ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        if (outcome == PasswordChangeOutcome.LockedOut)
+        {
+            return ApiProblems.Problem(AuthErrorCodes.LockedOut, detail: null, lockedUntil?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty);
+        }
+
         if (outcome == PasswordChangeOutcome.IntegrityFailure)
         {
             return ApiProblems.Problem(AuthErrorCodes.IntegrityFailure);

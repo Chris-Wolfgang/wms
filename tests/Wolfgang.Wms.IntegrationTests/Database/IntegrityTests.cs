@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
@@ -18,6 +19,7 @@ using Wolfgang.Wms.Core.Authorization;
 using Wolfgang.Wms.Core.Http;
 using Wolfgang.Wms.Core.Identity;
 using Wolfgang.Wms.Core.Modules;
+using Wolfgang.Wms.Core.Secrets;
 using Wolfgang.Wms.Core.Settings;
 using Wolfgang.Wms.Infrastructure.Database;
 using Wolfgang.Wms.Infrastructure.Identity;
@@ -126,7 +128,7 @@ public sealed class IntegrityTests
                 await accounts.ServiceProvider.GetRequiredService<ISessionRevocations>().RevokeSessionsAsync(bob, CancellationToken.None);   // must not re-sign the failed row (checked below)
                 var store = accounts.ServiceProvider.GetRequiredService<ILocalAccounts>();
                 Assert.Null(await store.FindAsync(bob, CancellationToken.None));   // the tampered admin flag is never returned
-                Assert.Equal(PasswordChangeOutcome.IntegrityFailure, await store.ChangePasswordAsync(bob, Password, Password + "-x", CancellationToken.None));   // and never re-signed
+                Assert.Equal(new PasswordChangeResult(PasswordChangeOutcome.IntegrityFailure), await store.ChangePasswordAsync(bob, Password, Password + "-x", CancellationToken.None));   // and never re-signed
             }
 
             using var login = await client.PostAsync(new Uri("/api/v0/auth/local/login", UriKind.Relative), Body(new LocalLoginRequest("bob", Password)));
@@ -153,6 +155,14 @@ public sealed class IntegrityTests
             {
                 Assert.Equal(1, await keys.ServiceProvider.GetRequiredService<WmsDbContext>().Set<IntegrityKey>().CountAsync());
             }
+
+            // A key another key ring encrypted (a restored database, a fresh volume) is named with the setting to fix.
+            var foreign = ProtectedText.Wrap(new EphemeralDataProtectionProvider().CreateProtector("other").Protect("key"));
+            await TamperAsync(first.Services, "UPDATE wms.integrity_key SET protected_key = '" + foreign + "'");
+            using var stranger = new IntegritySigner(scopes, NullLogger<IntegritySigner>.Instance);
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => stranger.EnsureKeyAsync(CancellationToken.None));
+            Assert.Contains("wms.integrity_key", refused.Message, StringComparison.Ordinal);
+            Assert.Contains(KeyRingOptions.PathKey, refused.Message, StringComparison.Ordinal);
 
             await TamperAsync(first.Services, "DELETE FROM wms.integrity_key");   // the upgrade start below creates its own
         }

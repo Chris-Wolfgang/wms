@@ -82,6 +82,8 @@ public sealed class AuthProvidersEndpointsTests : IClassFixture<WebApplicationFa
         using var challenge = await client.GetAsync(new Uri("/api/v0/auth/teapot/challenge?returnUrl=/console", UriKind.Relative));
         using var offsite = await client.GetAsync(new Uri("/api/v0/auth/teapot/challenge?returnUrl=//evil.example", UriKind.Relative));
         using var backslash = await client.GetAsync(new Uri("/api/v0/auth/teapot/challenge?returnUrl=%2F%5Cevil.example", UriKind.Relative));   // /\evil.example: browsers read it as //evil.example
+        using var tab = await client.GetAsync(new Uri("/api/v0/auth/teapot/challenge?returnUrl=%2F%09%2Fevil.example", UriKind.Relative));   // browsers drop the tab: //evil.example
+        using var lineBreak = await client.GetAsync(new Uri("/api/v0/auth/teapot/challenge?returnUrl=%2F%0D%0A%2Fevil.example", UriKind.Relative));
         using var check = await client.SendAsync(TestAuth.As(HttpMethod.Post, "/api/v0/auth/providers/teapot/check", "auth.providers.manage@organization"));
         using var scope = factory.Services.CreateScope();
         var authenticated = await scope.ServiceProvider.GetRequiredService<IAuthenticationService>().AuthenticateAsync(new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = scope.ServiceProvider }, "teapot");
@@ -97,6 +99,8 @@ public sealed class AuthProvidersEndpointsTests : IClassFixture<WebApplicationFa
         Assert.Equal("/console", challenge.Headers.GetValues("X-Redirect").Single());
         Assert.Equal("/", offsite.Headers.GetValues("X-Redirect").Single());   // only local return URLs
         Assert.Equal("/", backslash.Headers.GetValues("X-Redirect").Single());
+        Assert.Equal("/", tab.Headers.GetValues("X-Redirect").Single());
+        Assert.Equal("/", lineBreak.Headers.GetValues("X-Redirect").Single());
         Assert.Equal(["local"], withdrawn!.Select(p => p.Name));
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
         Assert.Equal("short and stout", (await check.Content.ReadFromJsonAsync<AuthProviderHealth>(Json))!.Detail);
@@ -114,10 +118,10 @@ public sealed class AuthProvidersEndpointsTests : IClassFixture<WebApplicationFa
         Assert.Equal(string.Empty, (await settings.FindAsync(key.Name, scope, CancellationToken.None)).EffectiveValue);
         await Assert.ThrowsAsync<NotSupportedException>(() => settings.SetAsync(key, scope, "x", "me", CancellationToken.None));
         await Assert.ThrowsAsync<NotSupportedException>(() => settings.ResetAsync(key, scope, "me", CancellationToken.None));
-        await Assert.ThrowsAsync<NotSupportedException>(() => settings.SetModeAsync(key, scope, CascadeMode.Value, "me", CancellationToken.None));
+        await Assert.ThrowsAsync<NotSupportedException>(() => settings.SetModeAsync(key, scope, CascadeMode.Value, expectedRowVersion: null, "me", CancellationToken.None));
         await Assert.ThrowsAsync<NotSupportedException>(() => settings.PopulateAsync(scope, "me", CancellationToken.None));
         await Assert.ThrowsAsync<NotSupportedException>(() => settings.ListAsync(scope, CancellationToken.None));
-        await Assert.ThrowsAsync<NotSupportedException>(() => settings.SetTextAsync(key.Name, scope, "x", "me", CancellationToken.None));
+        await Assert.ThrowsAsync<NotSupportedException>(() => settings.SetTextAsync(key.Name, scope, "x", expectedRowVersion: null, "me", CancellationToken.None));
     }
 
 
@@ -201,12 +205,12 @@ public sealed class AuthProvidersEndpointsTests : IClassFixture<WebApplicationFa
 
         public Task<SettingValue> ResetAsync(SettingKey key, SettingScopeRef scope, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<int> PopulateAsync(SettingScopeRef scope, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<SettingValue>> ListAsync(SettingScopeRef scope, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

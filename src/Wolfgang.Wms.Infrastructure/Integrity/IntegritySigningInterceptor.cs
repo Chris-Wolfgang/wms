@@ -3,6 +3,8 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Wolfgang.AuditTrail;
+using Wolfgang.AuditTrail.Entities;
 using Wolfgang.Wms.Infrastructure.Identity;
 
 namespace Wolfgang.Wms.Infrastructure.Integrity;
@@ -10,9 +12,10 @@ namespace Wolfgang.Wms.Infrastructure.Integrity;
 /// <summary>
 /// Signs every changed <see cref="ISignedEntity"/> before it is saved and every added one right after its
 /// insert, when its id (part of the signature) exists (E10.4), and re-signs a role whose permission rows
-/// changed, so the application never leaves a stale-signed security row.
+/// changed, so the application never leaves a stale-signed security row. It must be both an interceptor of the
+/// context and one of its audit hooks: the hook is where a new row is signed.
 /// </summary>
-public sealed class IntegritySigningInterceptor : SaveChangesInterceptor
+public sealed class IntegritySigningInterceptor : SaveChangesInterceptor, IAuditRowsWrittenHook
 {
     private readonly IIntegritySigner _signer;
     private readonly ConditionalWeakTable<DbContext, List<ISignedEntity>> _unsigned = new();   // per save: the rows to sign after the insert
@@ -35,13 +38,15 @@ public sealed class IntegritySigningInterceptor : SaveChangesInterceptor
     {
         ArgumentNullException.ThrowIfNull(eventData);
 
-        if (eventData.Context is { } context)
+        // AuditTrail saves the audit rows between the insert and the hook that signs; that save must keep the list.
+        if (eventData.Context is { } context && !SavesAuditRows(context))
         {
+            _unsigned.Remove(context);   // left by a save that lost a race: EF reports a concurrency failure without SaveChangesFailed
             var pending = Pending(context);
             if (pending.Count > 0)
             {
-                // A new row has no id until the insert, and the id is signed: it is saved unsigned (it fails
-                // verification meanwhile) and signed by a second save as soon as the insert has assigned it.
+                // A new row has no id until the insert, and the id is signed: it is inserted unsigned and
+                // signed in the same transaction, by the hook, as soon as the insert has assigned it.
                 var added = pending.Where(e => context.Entry(e).State == EntityState.Added).ToList();
                 foreach (var entity in added)
                 {
@@ -64,21 +69,28 @@ public sealed class IntegritySigningInterceptor : SaveChangesInterceptor
 
 
     /// <summary>
-    /// Signs the rows the save inserted, now that their ids exist, and saves the signatures. A failure
-    /// between the two saves leaves the new rows unsigned: they fail verification and are not honoured.
+    /// Signs the rows the save inserted, now that their ids exist. AuditTrail calls this after the audit rows and before
+    /// the commit, and saves the signatures itself, so a new row and its signature commit together or not at all.
     /// </summary>
-    public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentNullException"><paramref name="eventData"/> is null.</exception>
+    public async Task OnAuditRowsWrittenAsync(AuditRowsWrittenEventData eventData, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(eventData);
 
-        if (eventData.Context is { } context && _unsigned.TryGetValue(context, out var added))
+        if (_unsigned.TryGetValue(eventData.DbContext, out var added))
         {
-            _unsigned.Remove(context);
+            _unsigned.Remove(eventData.DbContext);
             await _signer.SignAllAsync(added, cancellationToken).ConfigureAwait(false);
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
 
-        return await base.SavedChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
+
+
+    /// <summary>
+    /// Nothing to sign: <see cref="SavingChanges"/> refuses a synchronous save that touches a signed row.
+    /// </summary>
+    public void OnAuditRowsWritten(AuditRowsWrittenEventData eventData)
+    {
     }
 
 
@@ -113,6 +125,13 @@ public sealed class IntegritySigningInterceptor : SaveChangesInterceptor
         }
 
         return base.SavingChanges(eventData, result);
+    }
+
+
+
+    private static bool SavesAuditRows(DbContext context)
+    {
+        return context.ChangeTracker.Entries<AuditHeader>().Any(e => e.State == EntityState.Added);
     }
 
 

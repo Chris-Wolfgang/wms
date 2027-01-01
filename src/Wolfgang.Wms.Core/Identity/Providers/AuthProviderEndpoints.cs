@@ -46,14 +46,18 @@ public static class AuthProviderEndpoints
 
         app.MapGet(ProvidersRoute, (AuthProviderState state) => TypedResults.Ok(state.Enabled))
             .AllowAnonymous()   // the login page asks before anyone is signed in
+            .DisableResponseCompression()
             .WithName("GetAuthProviders")
             .WithSummary("The active identity provider, as a list of at most one (E11.0).");
         app.MapGet(ChallengeRoute, Challenge)
             .AllowAnonymous()   // the way in for a redirect provider
+            .DisableResponseCompression()
             .WithName("ChallengeAuthProvider")
+            .Produces(StatusCodes.Status302Found)
             .WithSummary("Sends the browser to a challenge provider; 404 when the provider is not enabled.");
         app.MapPost(CheckRoute, CheckAsync)
             .RequirePermission(Manage)
+            .DisableResponseCompression()
             .WithName("CheckAuthProvider")
             .WithSummary("Runs a provider's health check (discovery for OIDC); 404 for an unknown provider.")
             .Produces<AuthProviderHealth>(StatusCodes.Status200OK);
@@ -76,12 +80,16 @@ public static class AuthProviderEndpoints
 
     /// <summary>
     /// True for a path on this site only: it starts with one '/' that is not followed by another '/' or by '\\'.
-    /// Browsers treat <c>//host</c> and <c>/\host</c> alike as another origin, so both are refused, as ASP.NET's
-    /// own local-URL check does.
+    /// Browsers treat <c>//host</c> and <c>/\host</c> alike as another origin, and drop tabs and line breaks before
+    /// reading a URL (<c>/&#9;/host</c> becomes <c>//host</c>), so all of them are refused, as ASP.NET's own local-URL
+    /// check does.
     /// </summary>
     internal static bool IsLocalReturnUrl([NotNullWhen(true)] string? returnUrl)
     {
-        return returnUrl is { Length: > 0 } && returnUrl[0] == '/' && (returnUrl.Length == 1 || (returnUrl[1] != '/' && returnUrl[1] != '\\'));
+        return returnUrl is { Length: > 0 }
+            && returnUrl[0] == '/'
+            && (returnUrl.Length == 1 || (returnUrl[1] != '/' && returnUrl[1] != '\\'))
+            && !returnUrl.Any(char.IsControl);
     }
 
 

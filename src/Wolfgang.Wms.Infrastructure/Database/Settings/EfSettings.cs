@@ -72,7 +72,7 @@ public sealed class EfSettings : ISettings
             throw new SettingException(SettingErrorCodes.InvalidValue, reason, reason);
         }
 
-        return WriteAsync(key, scope, key.Codec.Format(value), updatedBy, cancellationToken);
+        return WriteAsync(key, scope, key.Codec.Format(value), expectedRowVersion: null, updatedBy, cancellationToken);
     }
 
 
@@ -81,13 +81,13 @@ public sealed class EfSettings : ISettings
     public Task<SettingValue> ResetAsync(SettingKey key, SettingScopeRef scope, string updatedBy, CancellationToken cancellationToken)
     {
         Require(key);
-        return ResetCoreAsync(key, scope, updatedBy, cancellationToken);
+        return ResetCoreAsync(key, scope, expectedRowVersion: null, updatedBy, cancellationToken);
     }
 
 
 
     /// <inheritdoc/>
-    public async Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, string updatedBy, CancellationToken cancellationToken)
+    public async Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken)
     {
         Require(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
@@ -98,11 +98,11 @@ public sealed class EfSettings : ISettings
 
         if (mode == CascadeMode.Value)
         {
-            return await ResetCoreAsync(key, scope, updatedBy, cancellationToken).ConfigureAwait(false);
+            return await ResetCoreAsync(key, scope, expectedRowVersion, updatedBy, cancellationToken).ConfigureAwait(false);
         }
 
         await RequireDecidedHereAsync(key, scope, cancellationToken).ConfigureAwait(false);
-        var row = await RowAsync(scope, key.Name, cancellationToken).ConfigureAwait(false) ?? Add(scope, key.Name);
+        var row = await ExpectedRowAsync(key, scope, expectedRowVersion, cancellationToken).ConfigureAwait(false) ?? Add(scope, key.Name);
         var inherited = await InheritedFromStoreAsync(key, scope, cancellationToken).ConfigureAwait(false);
         row.ConfiguredValue = null;
         row.CascadeMode = mode.StoredName();
@@ -169,11 +169,11 @@ public sealed class EfSettings : ISettings
 
 
     /// <inheritdoc/>
-    public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, string updatedBy, CancellationToken cancellationToken)
+    public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken)
     {
         if (text is null)
         {
-            return ResetCoreAsync(Registered(name), scope, updatedBy, cancellationToken);
+            return ResetCoreAsync(Registered(name), scope, expectedRowVersion, updatedBy, cancellationToken);
         }
 
         if (_registry.Check(name, scope.Type, text) is { } failure)
@@ -181,12 +181,12 @@ public sealed class EfSettings : ISettings
             throw new SettingException(failure.Code, failure.Detail, [.. failure.Arguments]);
         }
 
-        return WriteAsync(Registered(name), scope, text, updatedBy, cancellationToken);
+        return WriteAsync(Registered(name), scope, text, expectedRowVersion, updatedBy, cancellationToken);
     }
 
 
 
-    private async Task<SettingValue> WriteAsync(SettingKey key, SettingScopeRef scope, string text, string updatedBy, CancellationToken cancellationToken)
+    private async Task<SettingValue> WriteAsync(SettingKey key, SettingScopeRef scope, string text, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
 
@@ -197,7 +197,7 @@ public sealed class EfSettings : ISettings
         }
 
         var now = _timeProvider.GetUtcNow();
-        var row = await RowAsync(scope, key.Name, cancellationToken).ConfigureAwait(false) ?? Add(scope, key.Name);
+        var row = await ExpectedRowAsync(key, scope, expectedRowVersion, cancellationToken).ConfigureAwait(false) ?? Add(scope, key.Name);
         row.ConfiguredValue = text;
         row.CascadeMode = CascadeMode.Value.StoredName();
         Touch(row, text, updatedBy, now);
@@ -207,11 +207,11 @@ public sealed class EfSettings : ISettings
 
 
 
-    private async Task<SettingValue> ResetCoreAsync(SettingKey key, SettingScopeRef scope, string updatedBy, CancellationToken cancellationToken)
+    private async Task<SettingValue> ResetCoreAsync(SettingKey key, SettingScopeRef scope, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(updatedBy);
 
-        var row = await RowAsync(scope, key.Name, cancellationToken).ConfigureAwait(false);
+        var row = await ExpectedRowAsync(key, scope, expectedRowVersion, cancellationToken).ConfigureAwait(false);
         if (row is null || (row.ConfiguredValue is null && string.Equals(row.CascadeMode, CascadeMode.Value.StoredName(), StringComparison.Ordinal)))
         {
             return await ValueOfAsync(key, scope, await SnapshotAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
@@ -223,6 +223,21 @@ public sealed class EfSettings : ISettings
         Touch(row, inherited, updatedBy, _timeProvider.GetUtcNow());
         await CascadeAsync(key, scope, inherited, updatedBy, row.UpdatedAt, cancellationToken).ConfigureAwait(false);
         return await CommitAsync(key, scope, cancellationToken).ConfigureAwait(false);
+    }
+
+
+
+    /// <summary>
+    /// The stored row, tracked, refusing one that no longer has the version the caller read. From here the row's
+    /// concurrency token covers the rest of the way to the save.
+    /// </summary>
+    /// <exception cref="DbUpdateConcurrencyException">The row has another version, or is gone.</exception>
+    private async Task<Setting?> ExpectedRowAsync(SettingKey key, SettingScopeRef scope, long? expectedRowVersion, CancellationToken cancellationToken)
+    {
+        var row = await RowAsync(scope, key.Name, cancellationToken).ConfigureAwait(false);
+        return expectedRowVersion is null || row?.RowVersion == expectedRowVersion
+            ? row
+            : throw new DbUpdateConcurrencyException($"{key.Name} at {scope} changed after its version was checked.");
     }
 
 

@@ -47,11 +47,19 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
 
 
     /// <inheritdoc/>
-    public async Task<LocalLoginResult> LoginAsync(string userName, string password, CancellationToken cancellationToken)
+    public Task<LocalLoginResult> LoginAsync(string userName, string password, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(userName);
         ArgumentNullException.ThrowIfNull(password);
 
+        var check = new PasswordCheck(_hasher, password);
+        return SaveRetry.RunAsync(_context, () => LoginOnceAsync(userName, password, check, cancellationToken));
+    }
+
+
+
+    private async Task<LocalLoginResult> LoginOnceAsync(string userName, string password, PasswordCheck check, CancellationToken cancellationToken)
+    {
         var now = _timeProvider.GetUtcNow();
         var user = await FindByNameAsync(userName, cancellationToken).ConfigureAwait(false);
         if (user is null)
@@ -84,7 +92,7 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
             return LocalLoginResult.Refused(LocalLoginOutcome.LockedOut, lockedUntil);
         }
 
-        var verification = _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        var verification = check.Against(user, user.PasswordHash);
         if (verification == PasswordVerificationResult.Failed)
         {
             return await RecordFailureAsync(user, now, cancellationToken).ConfigureAwait(false);
@@ -115,48 +123,65 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
 
 
     /// <inheritdoc/>
-    public async Task<PasswordChangeOutcome> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
+    public Task<PasswordChangeResult> ChangePasswordAsync(long userId, string currentPassword, string newPassword, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(currentPassword);
         ArgumentNullException.ThrowIfNull(newPassword);
 
+        var check = new PasswordCheck(_hasher, currentPassword);
+        return SaveRetry.RunAsync(_context, () => ChangePasswordOnceAsync(userId, newPassword, check, cancellationToken));
+    }
+
+
+
+    private async Task<PasswordChangeResult> ChangePasswordOnceAsync(long userId, string newPassword, PasswordCheck check, CancellationToken cancellationToken)
+    {
         var user = await _context.Set<User>().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false);
         if (user is null)
         {
-            return PasswordChangeOutcome.UserNotFound;
+            return new PasswordChangeResult(PasswordChangeOutcome.UserNotFound);
         }
 
         if (!await _signer.IsValidAsync(user, UserConfiguration.Schema + "." + UserConfiguration.Table, cancellationToken).ConfigureAwait(false))
         {
             LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.IntegrityFailure);   // E10.4: never re-sign a row changed outside the application
-            return PasswordChangeOutcome.IntegrityFailure;
+            return new PasswordChangeResult(PasswordChangeOutcome.IntegrityFailure);
         }
 
         if (user.PasswordHash is null)
         {
-            return PasswordChangeOutcome.UserNotFound;
+            return new PasswordChangeResult(PasswordChangeOutcome.UserNotFound);
         }
 
-        if (_hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
+        var now = _timeProvider.GetUtcNow();
+        if (user.LockedUntil is { } lockedUntil && lockedUntil > now)
         {
-            LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.CurrentPasswordWrong);
-            return PasswordChangeOutcome.CurrentPasswordWrong;
+            LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.LockedOut);
+            return new PasswordChangeResult(PasswordChangeOutcome.LockedOut, lockedUntil);
+        }
+
+        if (check.Against(user, user.PasswordHash) == PasswordVerificationResult.Failed)
+        {
+            var failure = await RecordFailureAsync(user, now, cancellationToken).ConfigureAwait(false);
+            var outcome = failure.Outcome == LocalLoginOutcome.LockedOut ? PasswordChangeOutcome.LockedOut : PasswordChangeOutcome.CurrentPasswordWrong;
+            LogPasswordChange(_logger, user.UserName, outcome);
+            return new PasswordChangeResult(outcome, failure.LockedUntil);
         }
 
         if (PasswordPolicy.Check(newPassword) is not null)
         {
             LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.NewPasswordRejected);
-            return PasswordChangeOutcome.NewPasswordRejected;
+            return new PasswordChangeResult(PasswordChangeOutcome.NewPasswordRejected);
         }
 
-        var now = _timeProvider.GetUtcNow();
         user.PasswordHash = _hasher.HashPassword(user, newPassword);
         user.MustChangePassword = false;
+        user.FailedLoginCount = 0;
         user.SessionsValidAfter = now;
         user.UpdatedAt = now;
         await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         LogPasswordChange(_logger, user.UserName, PasswordChangeOutcome.Changed);
-        return PasswordChangeOutcome.Changed;
+        return new PasswordChangeResult(PasswordChangeOutcome.Changed);
     }
 
 
@@ -184,10 +209,18 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
 
 
     /// <inheritdoc/>
-    public async Task<bool> EnsureBootstrapAdminAsync(string userName, CancellationToken cancellationToken)
+    public Task<bool> EnsureBootstrapAdminAsync(string userName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
 
+        // Every host runs this at startup, so two may find no administrator at once: the loser finds the winner's.
+        return SaveRetry.RunAsync(_context, () => EnsureBootstrapAdminOnceAsync(userName, cancellationToken), "ux_user_user_name_normalized");
+    }
+
+
+
+    private async Task<bool> EnsureBootstrapAdminOnceAsync(string userName, CancellationToken cancellationToken)
+    {
         if (await _context.Set<User>().AnyAsync(u => u.IsLocalAdmin, cancellationToken).ConfigureAwait(false))
         {
             return false;
@@ -277,4 +310,29 @@ public sealed partial class EfLocalAccounts : ILocalAccounts
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Bootstrap administrator '{UserName}' created; sign in with the documented default password and change it (docs/AUTH.md).")]
     private static partial void LogBootstrapAdmin(ILogger logger, string userName);
+
+
+
+    /// <summary>
+    /// One password against an account's hash, derived again only when the hash changed: a request that has to decide
+    /// again after losing a save does not pay for another PBKDF2 derivation.
+    /// </summary>
+    private sealed class PasswordCheck(IPasswordHasher<User> hasher, string password)
+    {
+        private string? _hash;
+        private PasswordVerificationResult _result;
+
+
+
+        public PasswordVerificationResult Against(User user, string hash)
+        {
+            if (!string.Equals(_hash, hash, StringComparison.Ordinal))
+            {
+                _result = hasher.VerifyHashedPassword(user, hash, password);
+                _hash = hash;
+            }
+
+            return _result;
+        }
+    }
 }

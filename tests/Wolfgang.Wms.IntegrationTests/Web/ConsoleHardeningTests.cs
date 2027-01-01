@@ -39,13 +39,14 @@ public sealed class ConsoleHardeningTests
     [Fact]
     public void Security_headers_are_the_documented_set()
     {
-        Assert.Equal(SecurityHeaders.ContentSecurityPolicy, SecurityHeaders.Headers["Content-Security-Policy"]);
         Assert.Equal("nosniff", SecurityHeaders.Headers["X-Content-Type-Options"]);
         Assert.Equal("strict-origin-when-cross-origin", SecurityHeaders.Headers["Referrer-Policy"]);
         Assert.Equal("DENY", SecurityHeaders.Headers["X-Frame-Options"]);
-        Assert.Contains("frame-ancestors 'none'", SecurityHeaders.ContentSecurityPolicy, StringComparison.Ordinal);
-        Assert.Contains("wss:", SecurityHeaders.ContentSecurityPolicy, StringComparison.Ordinal);
-        Assert.Equal(5, SecurityHeaders.Headers.Count);
+        Assert.Contains("frame-ancestors 'none'", SecurityHeaders.ContentSecurityPolicy("abc"), StringComparison.Ordinal);
+        Assert.Contains("script-src 'self' 'nonce-abc';", SecurityHeaders.ContentSecurityPolicy("abc"), StringComparison.Ordinal);
+        Assert.Contains("connect-src 'self';", SecurityHeaders.ContentSecurityPolicy("abc"), StringComparison.Ordinal);   // a bare ws: or wss: admits any host
+        Assert.Equal(4, SecurityHeaders.Headers.Count);
+        Assert.Throws<ArgumentNullException>(() => SecurityHeaders.Nonce(null!));
         Assert.Throws<ArgumentNullException>(() => SecurityHeaders.UseWmsSecurityHeaders(null!));
     }
 }

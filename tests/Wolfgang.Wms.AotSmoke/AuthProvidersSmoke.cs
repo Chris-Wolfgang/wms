@@ -164,12 +164,12 @@ internal static class AuthProvidersSmoke
 
         public Task<SettingValue> ResetAsync(SettingKey key, SettingScopeRef scope, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<SettingValue> SetModeAsync(SettingKey key, SettingScopeRef scope, CascadeMode mode, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<int> PopulateAsync(SettingScopeRef scope, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<SettingValue>> ListAsync(SettingScopeRef scope, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<SettingValue> SetTextAsync(string name, SettingScopeRef scope, string? text, long? expectedRowVersion, string updatedBy, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

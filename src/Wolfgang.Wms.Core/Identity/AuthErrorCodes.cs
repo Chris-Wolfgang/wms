@@ -75,6 +75,13 @@ public static class AuthErrorCodes
 
 
     /// <summary>
+    /// One address made more sign-in attempts than the limit allows; <c>Retry-After</c> says when to try again.
+    /// </summary>
+    public static ErrorCode TooManyAttempts { get; } = new("auth.too_many_attempts", StatusCodes.Status429TooManyRequests, "Too many sign-in attempts from this address; wait a minute and try again.", "auth-too-many-attempts", ErrorSeverity.Warning);
+
+
+
+    /// <summary>
     /// Sign-in is unavailable until the database is configured.
     /// </summary>
     public static ErrorCode Unavailable { get; } = new("auth.unavailable", StatusCodes.Status503ServiceUnavailable, "Sign-in is unavailable until the database is configured.", "auth-unavailable", ErrorSeverity.Error);

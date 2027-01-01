@@ -35,7 +35,7 @@ public sealed class NoRoles : IRoles
 
 
     /// <inheritdoc/>
-    public Task<RoleInfo> UpdateAsync(long roleId, RoleDraft draft, string updatedBy, CancellationToken cancellationToken)
+    public Task<RoleInfo> UpdateAsync(long roleId, long expectedRowVersion, RoleDraft draft, string updatedBy, CancellationToken cancellationToken)
     {
         throw Unavailable();
     }

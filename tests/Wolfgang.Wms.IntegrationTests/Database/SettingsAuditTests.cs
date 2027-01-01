@@ -81,7 +81,7 @@ public sealed class SettingsAuditTests
 
         Assert.Equal([AuditOperation.Insert, AuditOperation.Update], headers.Select(h => h.Operation));
         Assert.All(headers, h => Assert.Equal("TestHost", h.UserId));
-        Assert.All(headers, h => Assert.Null(h.OnBehalfOfUserId));   // no request user until E9
+        Assert.All(headers, h => Assert.Null(h.OnBehalfOfUserId));   // written outside a request, so for no signed-in user
         Assert.All(headers, h => Assert.Contains("setting", h.EntityTable, StringComparison.Ordinal));
         Assert.Equal(headers[0].EntityKey, headers[1].EntityKey);
         Assert.NotEqual(headers[0].TransactionId, headers[1].TransactionId);

@@ -1,5 +1,6 @@
 // Copyright (c) Chris Wolfgang. All rights reserved. SPDX-License-Identifier: LicenseRef-TBD
 
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Builder;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
+using Wolfgang.Wms.Core.Http;
 
 namespace Wolfgang.Wms.Core.Api;
 
@@ -135,6 +137,13 @@ public static class WmsApi
 
 
 
+    /// <summary>
+    /// The name of the problem schema in the document, and of the exception in the generated client.
+    /// </summary>
+    private const string ProblemSchema = "ApiProblem";
+
+
+
     private static void ConfigureDocument(OpenApiOptions options, ApiVersion version)
     {
         options.ShouldInclude = description => description.ActionDescriptor.EndpointMetadata
@@ -149,6 +158,7 @@ public static class WmsApi
                 ? "Frozen contract: additive changes only."
                 : "Unstable contract for product 0.x: breaking changes ship in place, each with a `breaking` changelog fragment.";
             SubstituteVersionInPaths(document, version);
+            DescribeProblems(document);
             document.Servers = null;   // host-neutral: the committed copy must not carry the test host's URL
             return Task.CompletedTask;
         });
@@ -163,8 +173,9 @@ public static class WmsApi
             MarkComputedValuesRequired(schema, context.JsonTypeInfo);
             return Task.CompletedTask;
         });
-        options.AddOperationTransformer((operation, _, _) =>
+        options.AddOperationTransformer((operation, context, _) =>
         {
+            DescribeIfMatch(operation, context.Description.ActionDescriptor.EndpointMetadata.OfType<IfMatchMetadata>().LastOrDefault());
             operation.Summary = AsOneLine(operation.Summary);
             operation.Description = AsOneLine(operation.Description);
             foreach (var parameter in (operation.Parameters ?? []).OfType<OpenApiParameter>())
@@ -198,6 +209,88 @@ public static class WmsApi
             schema.Required ??= new HashSet<string>(StringComparer.Ordinal);
             schema.Required.Add(property.Name);
         }
+    }
+
+
+
+    /// <summary>
+    /// Every operation can answer a problem (<see cref="ApiProblems"/>), so every one declares it as its default
+    /// response; from that the generated client throws a typed exception that carries the error code.
+    /// </summary>
+    private static void DescribeProblems(OpenApiDocument document)
+    {
+        document.AddComponent(ProblemSchema, ProblemSchemaDefinition());
+        foreach (var operation in document.Paths.Values.Where(path => path.Operations is not null).SelectMany(path => path.Operations!.Values))
+        {
+            operation.Responses ??= [];
+            operation.Responses.TryAdd("default", new OpenApiResponse
+            {
+                Description = "The request failed; the code says why.",
+                Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
+                {
+                    ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference(ProblemSchema, document) },
+                },
+            });
+        }
+    }
+
+
+
+    private static OpenApiSchema ProblemSchemaDefinition()
+    {
+        return new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Description = "A failed request (RFC 9457). A failure outside the product's own codes has no code or severity.",
+            Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
+            {
+                ["type"] = Text("The page that explains the error."),
+                ["title"] = Text("What went wrong, in English.", isMessage: true),
+                ["status"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Description = "The HTTP status." },
+                ["detail"] = Text("What went wrong in this occurrence."),
+                [ApiProblems.CodeExtension] = Text("The stable error code to act on or translate, e.g. auth.locked_out."),
+                [ApiProblems.SeverityExtension] = Text("info, warning or error."),
+                ["traceId"] = Text("Identifies the request in the server's log."),
+            },
+        };
+    }
+
+
+
+    private static OpenApiSchema Text(string description, bool isMessage = false)
+    {
+        var schema = new OpenApiSchema { Type = JsonSchemaType.String, Description = description };
+        if (isMessage)
+        {
+            schema.Extensions = new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal)
+            {
+                ["x-ms-primary-error-message"] = new JsonNodeExtension(JsonValue.Create(value: true)),   // Kiota: the exception's Message
+            };
+        }
+
+        return schema;
+    }
+
+
+
+    private static void DescribeIfMatch(OpenApiOperation operation, IfMatchMetadata? precondition)
+    {
+        if (precondition is null)
+        {
+            return;
+        }
+
+        operation.Parameters ??= [];
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = "If-Match",
+            In = ParameterLocation.Header,
+            Required = precondition.Required,
+            Description = precondition.Required
+                ? "The ETag the change is based on: 428 without it, 412 when the row has changed since."
+                : "The ETag the change is based on, needed once a row is stored: 428 without it, 412 when the row has changed since.",
+            Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+        });
     }
 
 

@@ -120,6 +120,70 @@ public sealed class ScanComponentTests : IDisposable
 
 
     [Fact]
+    public async Task ScanListener_disposed_while_the_script_attaches_detaches_it_afterwards()
+    {
+        var script = new SlowScript();
+        _context.Services.AddSingleton<IJSRuntime>(script);
+        var listener = _context.Render<ScanListener>();
+
+        await listener.Instance.DisposeAsync();
+        var before = script.Calls.ToList();
+        await listener.InvokeAsync(() => script.Attached.SetResult(script));
+
+        Assert.DoesNotContain("detach", before);   // only the module could be released yet
+        Assert.Equal(["import", "attach", "dispose", "detach", "dispose"], script.Calls.Where(call => !call.Contains("focus", StringComparison.OrdinalIgnoreCase)));
+    }
+
+
+
+    [Fact]
+    public async Task ScanListener_survives_the_circuit_ending_while_the_script_attaches()
+    {
+        var script = new SlowScript();
+        _context.Services.AddSingleton<IJSRuntime>(script);
+        var listener = _context.Render<ScanListener>();
+
+        await listener.InvokeAsync(() => script.Attached.SetException(new JSDisconnectedException("The circuit has ended.")));
+        await listener.Instance.DisposeAsync();
+
+        Assert.False(_context.Renderer.UnhandledException.IsCompleted);
+        Assert.DoesNotContain("detach", script.Calls);
+        Assert.Equal("dispose", script.Calls[^1]);
+    }
+
+
+
+    [Fact]
+    public async Task ScanListener_ignores_a_script_failure_once_the_user_has_left_the_page()
+    {
+        var script = new SlowScript();
+        _context.Services.AddSingleton<IJSRuntime>(script);
+        var listener = _context.Render<ScanListener>();
+
+        await listener.Instance.DisposeAsync();
+        await listener.InvokeAsync(() => script.Attached.SetException(new JSException("The field is no longer in the page.")));
+
+        Assert.False(_context.Renderer.UnhandledException.IsCompleted);
+        Assert.DoesNotContain("detach", script.Calls);
+    }
+
+
+
+    [Fact]
+    public async Task ScanListener_reports_a_script_failure_while_the_page_is_open()
+    {
+        var script = new SlowScript();
+        _context.Services.AddSingleton<IJSRuntime>(script);
+        var listener = _context.Render<ScanListener>();
+
+        await listener.InvokeAsync(() => script.Attached.SetException(new JSException("The script is broken.")));
+
+        Assert.IsType<JSException>(await _context.Renderer.UnhandledException.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+
+
+    [Fact]
     public async Task WorkspaceLayout_sends_a_scan_to_the_screen_that_listens()
     {
         _context.Services.AddSingleton<IWorkspaceAccess>(new FixedAccess(WorkspaceAccessResult.Allowed));

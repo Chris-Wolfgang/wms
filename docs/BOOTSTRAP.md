@@ -20,7 +20,7 @@ This is the engineering view. The operator-facing page is `docfx_project/docs/bo
 Once the schema is installed, the first start of the API creates the bootstrap administrator
 (`Wms:Bootstrap:AdminUserName`, default `admin`) with the documented default password
 (docs/AUTH.md) and flags it "must change password": until it is replaced, every request but the password
-change and sign-out answers `403 auth.password_change_required`. The default is refused as a new password.
+change, sign-out and who-am-I (`GET /auth/me`) answers `403 auth.password_change_required`. The default is refused as a new password.
 Once any local administrator exists the bootstrap values are ignored.
 
 ## What the API says about bootstrap

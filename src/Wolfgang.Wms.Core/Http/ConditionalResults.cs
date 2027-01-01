@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Http;
 namespace Wolfgang.Wms.Core.Http;
 
 /// <summary>
-/// HTTP validation for API reads (E1.12, ADR 0003): every response carries the resource's
-/// <see cref="EntityTag"/> and <see cref="CacheControl.Api"/>, and a request whose <c>If-None-Match</c>
+/// HTTP validation for API reads whose tag covers everything in the body (E1.12, ADR 0003): the response carries the
+/// resource's <see cref="EntityTag"/> and <see cref="CacheControl.Api"/>, and a request whose <c>If-None-Match</c>
 /// names the current tag gets <c>304 Not Modified</c> without the body being produced.
 /// </summary>
 public static class ConditionalResults

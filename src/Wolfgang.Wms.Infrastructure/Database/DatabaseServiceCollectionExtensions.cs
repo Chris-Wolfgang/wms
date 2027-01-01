@@ -166,10 +166,9 @@ public static class DatabaseServiceCollectionExtensions
 
         return options.ParsedProvider switch
         {
-            // Neither provider retries transient failures: the audited context (E6.4) accepts the entity changes before it
-            // writes the audit rows, so a replayed save would commit the audit rows without the change and report
-            // success. Retries can come back with an AuditTrail release that restores the change tracker first
-            // (Chris-Wolfgang/AuditTrail#689). PostgreSQL batches are capped at 100 rows, where AuditTrail's own benchmarks
+            // Neither provider retries transient failures: before AuditTrail 0.6.0 a replayed save of the audited context
+            // (E6.4) committed the audit rows without the change and reported success (Chris-Wolfgang/AuditTrail#689).
+            // 0.6.0 restores the change tracker first, so retries can come back, as a change with tests of its own. PostgreSQL batches are capped at 100 rows, where AuditTrail's own benchmarks
             // stop paying off.
             DatabaseProvider.SqlServer => builder.UseSqlServer(connectionString, sql => sql.MigrationsAssembly(SqlServerMigrationsAssembly).MigrationsHistoryTable(HistoryTable, HistorySchema)),
             DatabaseProvider.PostgreSql => builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(PostgreSqlMigrationsAssembly).MigrationsHistoryTable(HistoryTable, HistorySchema).MaxBatchSize(WmsAuditing.PostgreSqlMaxBatchSize)),

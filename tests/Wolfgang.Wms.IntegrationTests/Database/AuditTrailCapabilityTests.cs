@@ -73,10 +73,11 @@ public sealed class AuditTrailCapabilityTests
         // One transaction id per save; the parent, the owned address and both children each get a header.
         Assert.Single(insertHeaders.Select(h => h.TransactionId).Distinct());
         Assert.Equal(["AuditedAddress", "AuditedChild", "AuditedChild", "AuditedParent"], insertHeaders.Select(h => h.EntityType.Split('.')[^1]).Order(StringComparer.Ordinal));
-        // Complex-type members are NOT captured today (the capture walks entry.Properties only): upstream gap.
+        // Complex-type members are captured since AuditTrail 0.6.0, one detail per member.
         var parentDetails = insertHeaders.Single(h => h.EntityType.EndsWith("AuditedParent", StringComparison.Ordinal)).Details.Select(d => d.ColumnName).ToList();
         Assert.Contains("name", parentDetails);
-        Assert.DoesNotContain(parentDetails, c => c.Contains("width", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Size_Width", parentDetails);
+        Assert.Contains("Size_Height", parentDetails);
         // Database cascade deletes are not captured: only what the change tracker knew about.
         Assert.DoesNotContain(deleteHeaders, h => h.EntityType.EndsWith("AuditedChild", StringComparison.Ordinal));
         Assert.Contains(deleteHeaders, h => h.EntityType.EndsWith("AuditedParent", StringComparison.Ordinal));

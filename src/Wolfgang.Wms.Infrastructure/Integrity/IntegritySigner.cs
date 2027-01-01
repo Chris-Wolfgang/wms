@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Wolfgang.Wms.Core.Secrets;
 using Wolfgang.Wms.Infrastructure.Database;
+using Wolfgang.Wms.Infrastructure.Secrets;
 
 namespace Wolfgang.Wms.Infrastructure.Integrity;
 
@@ -175,6 +176,24 @@ public sealed partial class IntegritySigner : IIntegritySigner, IDisposable
 
 
 
+    /// <summary>
+    /// The stored key, decrypted.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The key ring in use is not the one that encrypted the key.</exception>
+    private static byte[] Reveal(IDataProtector protector, string protectedKey)
+    {
+        try
+        {
+            return Convert.FromBase64String(protector.Unprotect(ProtectedText.Unwrap(protectedKey)));
+        }
+        catch (CryptographicException exception)
+        {
+            throw new InvalidOperationException($"The integrity key in wms.integrity_key cannot be decrypted: the key ring does not hold the key that encrypted it. Point {KeyRingOptions.PathKey} at the key ring this database was used with, or restore that key ring from its backup.", exception);
+        }
+    }
+
+
+
     private async Task<bool> LoadOrCreateAsync(CancellationToken cancellationToken)
     {
         _key = null;   // a retried attempt starts over
@@ -190,7 +209,7 @@ public sealed partial class IntegritySigner : IIntegritySigner, IDisposable
             if (row is not null)
             {
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                _key = Convert.FromBase64String(protector.Unprotect(ProtectedText.Unwrap(row.ProtectedKey)));
+                _key = Reveal(protector, row.ProtectedKey);
                 return false;
             }
 

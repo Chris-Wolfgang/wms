@@ -12,8 +12,9 @@ namespace Wolfgang.Wms.Core.Http;
 /// read, never a hash of the body.
 /// </summary>
 /// <remarks>
-/// Row versions are carried as <see cref="ulong"/>: SQL Server's 8-byte <c>rowversion</c> read big-endian,
-/// PostgreSQL's <c>xmin</c> widened. Infrastructure does that conversion; callers here only see the number.
+/// A row version is the row's <c>row_version</c> column: a <c>bigint</c> that both providers take from one sequence
+/// for the whole database on every write, so it only grows and two rows never share a version. It is not a count of
+/// the row's own changes.
 /// </remarks>
 public readonly record struct EntityTag
 {

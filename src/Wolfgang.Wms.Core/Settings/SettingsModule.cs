@@ -42,7 +42,8 @@ public static class SettingsModule
 
 
     /// <summary>
-    /// The user recorded on writes until authentication arrives (E9).
+    /// The user recorded on a write whose identity has no name. Every write endpoint requires a signed-in user, so this
+    /// is a fallback, not a way in.
     /// </summary>
     public const string AnonymousUser = "anonymous";
 

@@ -61,7 +61,7 @@ public sealed class SettingsAuditTests
         services.AddWmsAuditing();
         services.AddWmsDataProtection(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<Wolfgang.Wms.Core.Caching.IRowVersionSource, MaxRowVersionSource>();
+        services.AddSingleton<Core.Caching.IRowVersionSource, MaxRowVersionSource>();
         services.AddSingleton<Wolfgang.Wms.Infrastructure.Database.Settings.SettingsCache>();
         services.AddScoped<ISettings, Wolfgang.Wms.Infrastructure.Database.Settings.EfSettings>();
         await using var provider = services.BuildServiceProvider();

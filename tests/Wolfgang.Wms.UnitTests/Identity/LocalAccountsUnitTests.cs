@@ -52,7 +52,7 @@ public sealed class LocalAccountsUnitTests
         Assert.Equal("alice", principal.Identity?.Name);
         Assert.Equal("local", principal.Identity?.AuthenticationType);
         Assert.Equal("true", principal.FindFirst(SessionClaims.LocalAdmin)?.Value);
-        Assert.Equal(["*@organization"], Wolfgang.Wms.Core.Authorization.PermissionClaims.GrantsOf(principal));
+        Assert.Equal(["*@organization"], Core.Authorization.PermissionClaims.GrantsOf(principal));
         Assert.Null(SessionClaims.UserIdOf(new ClaimsPrincipal()));
         Assert.Null(SessionClaims.UserIdOf(null));
         Assert.False(SessionClaims.MustChangePasswordOf(null));

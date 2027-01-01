@@ -206,7 +206,7 @@ public sealed class AuthProvidersUnitTests
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal) { ["Wms:Auth:ForceLocal"] = forceLocal ? "true" : null }).Build());
         services.AddAuthentication();
-        services.AddSingleton<IAuthProvider>(extra);
+        services.AddSingleton(extra);
         services.AddSingleton<IAuthProvider, LocalAuthProvider>();
         services.AddSingleton<AuthProviderCatalog>();
         services.AddSingleton<AuthProviderState>();

@@ -59,7 +59,7 @@ public static class AuthProviderEndpoints
             .DisableResponseCompression()
             .WithName("CheckAuthProvider")
             .WithSummary("Runs a provider's health check (discovery for OIDC); 404 for an unknown provider.")
-            .Produces<AuthProviderHealth>(StatusCodes.Status200OK);
+            .Produces<AuthProviderHealth>();
     }
 
 

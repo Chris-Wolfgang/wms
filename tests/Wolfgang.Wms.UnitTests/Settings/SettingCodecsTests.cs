@@ -102,7 +102,7 @@ public sealed class SettingCodecsTests
         Assert.Equal([3, 4], value);
         Assert.False(codec.TryParse("x", out _));   // FormatException → invalid
         Assert.False(codec.TryParse("", out _));    // null → invalid
-        Assert.Throws<ArgumentNullException>(() => SettingCodecs.Json<int>(null!, _ => 0));
+        Assert.Throws<ArgumentNullException>(() => SettingCodecs.Json(null!, _ => 0));
         Assert.Throws<ArgumentNullException>(() => SettingCodecs.Json<int>(_ => "", null!));
     }
 
@@ -121,7 +121,7 @@ public sealed class SettingCodecsTests
     public void Codecs_are_shared_per_type_and_require_their_delegates()
     {
         Assert.Same(SettingCodecs.For<int>(), SettingCodecs.For<int>());
-        Assert.Throws<ArgumentNullException>(() => new SettingCodec<int>(SettingKind.Integer, null!, (string t, out int v) => int.TryParse(t, out v)));
+        Assert.Throws<ArgumentNullException>(() => new SettingCodec<int>(SettingKind.Integer, null!, (t, out v) => int.TryParse(t, out v)));
         Assert.Throws<ArgumentNullException>(() => new SettingCodec<int>(SettingKind.Integer, _ => "", null!));
     }
 

@@ -60,7 +60,9 @@ public sealed class DataProtectionTests
             Assert.Equal("secret", tool.Unprotect(protectedText));
             Assert.Equal(path, provider.GetRequiredService<IOptions<KeyRingOptions>>().Value.KeyRingPath);
             Assert.True(provider.GetRequiredService<IOptions<KeyRingOptions>>().Value.UsesFileSystem);
-            Assert.Same(KeyRing.EnsureDirectory(path).FullName, KeyRing.EnsureDirectory(path).FullName);   // second call: already there
+            var keys = Directory.GetFiles(path);
+            Assert.Equal(Path.GetFullPath(path), KeyRing.EnsureDirectory(path).FullName);   // already there: nothing is created or lost
+            Assert.Equal(keys, Directory.GetFiles(path));
         }
         finally
         {

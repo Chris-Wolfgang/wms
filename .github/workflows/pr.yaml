@@ -406,6 +406,86 @@ jobs:
           fi
 
   # ============================================================================
+  # API CLIENT DRIFT (E82.8, #1219): the committed Kiota client
+  # (src/Wolfgang.Wms.Client/Generated) must be exactly what the pinned Kiota generates from the
+  # committed OpenAPI document. The OpenAPI tests keep the document equal to what the host serves;
+  # this job closes the chain to the client. It regenerates with `kiota update --clean-output`, which
+  # reads every option from Generated/kiota-lock.json, at the Kiota version that lock pins, and fails
+  # on any difference outside doc comments (added, changed or deleted files). It reads only the
+  # document and the generated files and runs no code of the PR.
+  # ============================================================================
+  api-client-drift:
+    name: "API Client Drift (Kiota)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: detect-projects
+    if: github.repository != 'Chris-Wolfgang/repo-template' && needs.detect-projects.outputs.has-projects == 'true'
+    env:
+      GENERATED: src/Wolfgang.Wms.Client/Generated
+    steps:
+      - name: Checkout (document, generated client, git attributes)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /.gitattributes
+            /docs/api/
+            /src/Wolfgang.Wms.Client/Generated/
+          sparse-checkout-cone-mode: false
+
+      - name: Find the pinned Kiota version
+        id: lock
+        shell: bash
+        run: |
+          lock="$GENERATED/kiota-lock.json"
+          if [ ! -f "$lock" ]; then
+            echo "::error file=$lock::The generated API client has no kiota-lock.json, so it cannot be checked. Run 'pwsh scripts/Update-ApiClient.ps1' and commit the lock."
+            exit 1
+          fi
+          # The lock is PR-supplied: Kiota reads the document from descriptionLocation, so it must be the committed
+          # document (no other file, no URL).
+          location=$(jq -r '.descriptionLocation // empty' "$lock")
+          if [ "$location" != "../../../docs/api/openapi-v0.json" ]; then
+            echo "::error file=$lock::descriptionLocation '$location' is not ../../../docs/api/openapi-v0.json."
+            exit 1
+          fi
+          # The version is PR-supplied too; accept a plain release number only.
+          version=$(jq -r '.kiotaVersion // empty' "$lock")
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=$lock::kiotaVersion '$version' is not a release version (x.y.z)."
+            exit 1
+          fi
+          echo "Kiota $version (pinned by $lock)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Regenerate the client and compare
+        shell: bash
+        env:
+          KIOTA_VERSION: ${{ steps.lock.outputs.version }}
+        run: |
+          # A tool folder of its own, called by path, so no later step resolves a command from it.
+          dotnet tool install Microsoft.OpenApi.Kiota --version "$KIOTA_VERSION" --tool-path "$RUNNER_TEMP/kiota"
+          "$RUNNER_TEMP/kiota/kiota" update --output "$GENERATED" --clean-output --log-level Warning
+          rm -f "$GENERATED/.kiota.log"
+          # Staging catches added and deleted files as well as edits; .gitattributes normalizes line endings.
+          git add --all --force -- "$GENERATED"
+          # Doc-comment lines are not compared: when two properties reference one schema with different
+          # descriptions, Kiota 1.35 picks either for the type's summary, differently from run to run. A
+          # description-only change of the document still fails here, through the lock's descriptionHash.
+          doc='^[[:space:]]*///'
+          if ! git diff --cached --quiet -I "$doc" -- "$GENERATED"; then
+            git diff --cached --stat -I "$doc" -- "$GENERATED"
+            echo "::error::The committed API client differs from what Kiota $KIOTA_VERSION generates from docs/api/openapi-v0.json. Run 'pwsh scripts/Update-ApiClient.ps1' and commit the result."
+            exit 1
+          fi
+          echo "The committed API client matches the OpenAPI document (Kiota $KIOTA_VERSION)."
+
+  # ============================================================================
   # INSPECTCODE: JetBrains ReSharper InspectCode parallel to the test stages.
   # Runs concurrently with Stage 1 / 2 / 3 (no `needs:` on a test job) so it
   # doesn't extend wall-clock — typically 3–5 min vs the slowest stage.

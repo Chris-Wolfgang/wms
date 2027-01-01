@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Wolfgang.Wms.Core.Identity;
 using Wolfgang.Wms.Core.Identity.Providers;
-using Wolfgang.Wms.Core.Modules;
 using Wolfgang.Wms.Core.Settings;
 using Wolfgang.Wms.Domain.Keys;
 using Wolfgang.Wms.Domain.Settings;

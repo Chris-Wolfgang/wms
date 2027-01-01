@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Wolfgang.Wms.Core.Settings;
 using Wolfgang.Wms.Domain.Settings;
 using Wolfgang.Wms.Infrastructure.Database;
-using Wolfgang.Wms.Infrastructure.Identity;
 
 namespace Wolfgang.Wms.Infrastructure.Integrity;
 

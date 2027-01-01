@@ -5,8 +5,6 @@ using System.Security.Claims;
 using Wolfgang.Wms.Core.Authorization;
 using Wolfgang.Wms.Core.Identity;
 using Wolfgang.Wms.Core.Settings;
-using Wolfgang.Wms.Domain.Keys;
-using Wolfgang.Wms.Domain.Settings;
 
 namespace Wolfgang.Wms.UnitTests.Identity;
 

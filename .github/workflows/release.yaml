@@ -21,6 +21,8 @@ env:
   # Minimum line coverage for TEST assemblies (anything under tests/).
   # Kept in sync with pr.yaml — see the note there.
   CODECOV_TEST_MINIMUM: 100
+  # Per-assembly floors, in sync with pr.yaml as well.
+  COVERAGE_FLOORS: "Wolfgang.Wms.Domain=100"
 
 jobs:
   # Streamlined validation: All frameworks, Windows only
@@ -92,259 +94,317 @@ jobs:
       - name: Build Solution (Release)
         run: dotnet build --no-restore --configuration Release
 
-      - name: Run multi-framework tests with coverage
+      # From here to the coverage gate the steps are pr.yaml's Stage 2 (Windows), so a release is held to what
+      # its commits were already held to (#914). Change them there first, then here.
+      - name: Start SQL Server Express LocalDB (E13.1)
+        # The Windows job has no Docker; the SQL Server integration tests run against Express LocalDB instead
+        # (SqlServerTestDatabase creates a database per test on the instance WMS_TEST_SQLSERVER names).
         shell: pwsh
         run: |
-          $testProjects = Get-ChildItem -Path './tests' -Recurse -Filter '*Test*.csproj'
-          
-          if ($testProjects.Count -eq 0) {
-            Write-Error "❌ No test projects found - release requires tests to validate quality"
-            exit 1
+          if (-not (Get-Command sqllocaldb -ErrorAction SilentlyContinue)) {
+            choco install sqllocaldb -y --no-progress
+            $env:PATH = "$env:PATH;C:\Program Files\Microsoft SQL Server\150\Tools\Binn;C:\Program Files\Microsoft SQL Server\160\Tools\Binn"
           }
+          sqllocaldb start MSSQLLocalDB
+          sqllocaldb info MSSQLLocalDB
+
+      - name: Run all .NET tests (.NET 5.0-10.0 and Framework 4.6.2-4.8.1)
+        shell: pwsh
+        env:
+          # E13.1: the SQL Server integration tests use the LocalDB instance started above. A fixed value
+          # here rather than a $GITHUB_ENV write from the previous step (zizmor github-env).
+          WMS_TEST_SQLSERVER: 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true'   # DevSkim: ignore DS114352 - LocalDB on the runner uses a self-signed certificate
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # Gracefully skip if there is no ./tests directory (e.g. template-publishing
+          # repos or library repos in early development that have no tests yet).
+          # The coverage gate exists to enforce test coverage on shipping
+          # code. If ./src has projects but ./tests doesn't, fail loudly
+          # instead of silently passing the gate. Skip only for template-
+          # pack / in-dev repos that have no source projects yet.
+          $srcHasProjects = @(Get-ChildItem -Path './src' -Recurse -File -Include '*.csproj','*.vbproj','*.fsproj' -ErrorAction SilentlyContinue).Count -gt 0
+
+          if (-not (Test-Path -Path './tests' -PathType Container)) {
+            if ($srcHasProjects) {
+              Write-Error "❌ ./tests directory is missing but ./src contains projects — refusing to silently skip the coverage gate."
+              exit 1
+            }
+            Write-Host "ℹ️  No ./tests directory and no ./src projects — skipping test stage (template-pack / in-dev shape)."
+            exit 0
+          }
+
+          $testProjects = @(Get-ChildItem -Path './tests/*' -Recurse -File -Include '*.csproj','*.vbproj','*.fsproj')
+
+          if (@($testProjects).Count -eq 0) {
+            if ($srcHasProjects) {
+              Write-Error "❌ No test projects under ./tests but ./src contains projects — refusing to silently skip the coverage gate."
+              exit 1
+            }
+            Write-Host "ℹ️  No test projects found under ./tests and no ./src projects — skipping test stage (template-pack / in-dev shape)."
+            exit 0
+          }
+          
+          Write-Host "==========================================" -ForegroundColor Cyan
+          Write-Host "Found test projects:" -ForegroundColor Cyan
+          Write-Host "==========================================" -ForegroundColor Cyan
+          $testProjects | ForEach-Object { Write-Host $_.FullName -ForegroundColor White }
+          Write-Host ""
           
           foreach ($testProj in $testProjects) {
             Write-Host "==========================================" -ForegroundColor Cyan
-            Write-Host "Testing project: $($testProj.Name)" -ForegroundColor Cyan
+            Write-Host "Testing project: $($testProj.FullName)" -ForegroundColor Cyan
             Write-Host "==========================================" -ForegroundColor Cyan
             
-            # Parse the project file to extract target frameworks
-            try {
-              [xml]$projectXml = Get-Content $testProj.FullName
-            } catch {
-              Write-Error "❌ Failed to parse project file $($testProj.Name): $_"
-              exit 1
+            # Extract target frameworks via MSBuild property evaluation (handles
+            # multi-line XML, Directory.Build.props inheritance and conditional
+            # properties — all of which break regex parsing of the raw csproj).
+            # Same approach as Stage 1. Falls back from
+            # <TargetFrameworks> (multiple) to <TargetFramework> (single).
+            $tfmRaw = (dotnet msbuild $testProj.FullName -noLogo -getProperty:TargetFrameworks 2>$null |
+              Where-Object { $_ -and $_.Trim() } | Select-Object -Last 1)
+            if (-not $tfmRaw) {
+              $tfmRaw = (dotnet msbuild $testProj.FullName -noLogo -getProperty:TargetFramework 2>$null |
+                Where-Object { $_ -and $_.Trim() } | Select-Object -Last 1)
+            }
+            $tfmRaw = ("$tfmRaw" -replace '^TargetFrameworks?[=:]\s*', '') -replace '\s', ''
+
+            # A project under tests/ that is not a test project declares <IsTestProject>false</IsTestProject>
+            # (a NativeAOT smoke program, a fixture host); skip it, the zero-tests guard would fail otherwise.
+            $isTest = (dotnet msbuild $testProj.FullName -noLogo -getProperty:IsTestProject 2>$null |
+              Where-Object { $_ -and $_.Trim() } | Select-Object -Last 1)
+            if (("$isTest" -replace '^IsTestProject[=:]\s*', '').Trim() -ieq 'false') {
+              Write-Host "⊘ Skipping: not a test project (IsTestProject=false)" -ForegroundColor Yellow
+              Write-Host ""
+              continue
+            }
+
+            if (-not $tfmRaw) {
+              Write-Host "⊘ Skipping: No target frameworks found" -ForegroundColor Yellow
+              Write-Host ""
+              continue
+            }
+
+            # Split by semicolon for multi-targeting projects
+            $allFrameworks = @($tfmRaw -split ';' | Where-Object { $_ })
+            $frameworks = @($allFrameworks | Where-Object { $_ -match '^net(5\.0|6\.0|7\.0|8\.0|9\.0|10\.0|462|47|471|472|48|481|coreapp3\.1)$' })
+
+            # This stage is the full-TFM backstop (every TFM the other stages
+            # skip runs here), so a TFM this allowlist drops runs NOWHERE. Say so
+            # loudly instead of silently narrowing the matrix — a platform TFM
+            # such as net10.0-android may legitimately have no CI story yet, but
+            # it must be visible, not buried in a "no compatible frameworks" line.
+            $droppedFrameworks = @($allFrameworks | Where-Object { $frameworks -notcontains $_ })
+            if ($droppedFrameworks.Count -gt 0) {
+              Write-Host "::warning file=$($testProj.FullName)::TFM(s) not covered by any CI stage: $($droppedFrameworks -join ', ') — no tests run for them anywhere in this workflow."
+            }
+
+            if ($frameworks.Count -eq 0) {
+              Write-Host "⊘ Skipping: No compatible .NET 5.0-10.0 or Framework 4.6.2-4.8.1 target frameworks found" -ForegroundColor Yellow
+              Write-Host ""
+              continue
             }
             
-            # Search all PropertyGroup elements for TargetFramework(s)
-            $targetFramework = $null
-            $targetFrameworks = $null
-            foreach ($propGroup in $projectXml.Project.PropertyGroup) {
-              if ($propGroup.TargetFrameworks) {
-                $targetFrameworks = $propGroup.TargetFrameworks
-                break
-              } elseif ($propGroup.TargetFramework) {
-                $targetFramework = $propGroup.TargetFramework
-                break
-              }
-            }
+            Write-Host "Target frameworks: $($frameworks -join ', ')" -ForegroundColor White
+            Write-Host ""
             
-            # Determine which frameworks this project targets
-            $frameworks = @()
-            if ($targetFrameworks) {
-              # Multiple frameworks (semicolon-separated)
-              $frameworks = $targetFrameworks -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-              if ($frameworks.Count -eq 0) {
-                Write-Error "❌ TargetFrameworks property in $($testProj.Name) is empty or malformed"
-                exit 1
-              }
-            } elseif ($targetFramework) {
-              # Single framework
-              $frameworks = @($targetFramework.Trim())
-              if (-not $frameworks[0]) {
-                Write-Error "❌ TargetFramework property in $($testProj.Name) is empty"
-                exit 1
-              }
-            } else {
-              # If no TargetFramework/TargetFrameworks are defined directly in the project file,
-              # attempt to resolve them via MSBuild (to account for Directory.Build.props, imports, etc.).
-              Write-Host "No TargetFramework or TargetFrameworks found directly in $($testProj.Name); querying MSBuild..." -ForegroundColor Yellow
-              
-              $msbuildOutput = @()
-              $msbuildExitCode = 0
-              foreach ($prop in @("TargetFrameworks", "TargetFramework")) {
-                $result = dotnet msbuild $testProj.FullName /nologo "-getProperty:$prop" 2>&1
-                if ($LASTEXITCODE -ne 0) {
-                  $msbuildExitCode = $LASTEXITCODE
-                }
-                if ($result) {
-                  $msbuildOutput += $result
-                }
-              }
-              
-              if ($msbuildExitCode -ne 0) {
-                # MSBuild query failed, fall back to running tests without explicit --framework
-                Write-Warning "MSBuild query failed for $($testProj.Name). Tests will run without explicit --framework."
-                $frameworks = @('')
-              } else {
-                # MSBuild succeeded, parse the output
-                $resolvedFrameworks = @()
-                foreach ($line in $msbuildOutput) {
-                  if ([string]::IsNullOrWhiteSpace($line)) {
-                    continue
-                  }
-                  
-                  # Expect lines like "TargetFrameworks=net7.0;net8.0" or "TargetFramework=net8.0"
-                  # Support both '=' and ':' separators for different MSBuild output formats
-                  if ($line -match '^\s*TargetFrameworks\s*[:=]\s*(.+)$') {
-                    $propertyValue = $Matches[1].Trim()
-                    $resolvedFrameworks = $propertyValue -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-                    break
-                  } elseif ($line -match '^\s*TargetFramework\s*[:=]\s*(.+)$') {
-                    $propertyValue = $Matches[1].Trim()
-                    if ($propertyValue) {
-                      $resolvedFrameworks = @($propertyValue)
-                    }
-                    
-                    if ($resolvedFrameworks.Count -gt 0) {
-                      break
-                    }
-                  }
-                }
-                
-                if ($resolvedFrameworks.Count -gt 0) {
-                  $frameworks = $resolvedFrameworks
-                } else {
-                  Write-Warning "MSBuild query returned no target frameworks for $($testProj.Name). Tests will run without explicit --framework."
-                  $frameworks = @('')
-                }
-              }
-            }
-            
-            Write-Host "Detected frameworks: $($frameworks -join ', ')" -ForegroundColor Cyan
-            
+            # Test each framework; collect coverage only for .NET 5.0+ TFMs.
+            # netcoreapp3.1 and net4x are tested but excluded from coverage:
+            # netcoreapp3.1 has no matching test TFM on Linux (Stage 1) so its numbers
+            # would not be comparable; net4x cannot use the XPlat collector on Windows.
             foreach ($fw in $frameworks) {
-              if ([string]::IsNullOrWhiteSpace($fw)) {
-                Write-Host "Testing project $($testProj.Name) without explicit --framework (using SDK/MSBuild defaults)" -ForegroundColor Yellow
-                
-                # When framework cannot be determined, run tests once without specifying --framework.
-                # Collect coverage in this case to avoid missing data due to unknown TFM.
-                dotnet test $testProj.FullName `
-                  --configuration Release `
-                  --no-build `
-                  --no-restore `
-                  --collect:"XPlat Code Coverage" `
-                  --results-directory "./TestResults" `
-                  --logger "console;verbosity=minimal"
-                
-                if ($LASTEXITCODE -ne 0) {
-                  Write-Error "❌ Tests failed (no explicit TargetFramework) in $($testProj.Name)"
-                  exit $LASTEXITCODE
-                }
-                
-                continue
-              }
-              
               Write-Host "Testing framework: $fw" -ForegroundColor Yellow
-              
-              # Collect coverage only for .NET 5.0+ TFMs; still run tests for all frameworks
+
+              # Tee the console output so the zero-tests-ran guard below can read
+              # it: `dotnet test` exits 0 when the runner finds NO tests, which is
+              # how ETL-FixedWidth ran zero tests on two TFMs for weeks with a
+              # green CI. Fail the TFM unless the summary reports a non-zero
+              # total (vstest prints "Total: N" at minimal and "Total tests: N" at normal verbosity, MTP prints "total: N").
+              $testLog = [System.IO.Path]::GetTempFileName()
               if ($fw -match '^net([5-9]|[1-9][0-9]+)\.') {
                 dotnet test $testProj.FullName `
                   --configuration Release `
                   --framework $fw `
-                  --no-build `
-                  --no-restore `
+                  --no-build --no-restore `
                   --collect:"XPlat Code Coverage" `
+                  --settings coverlet.runsettings `
                   --results-directory "./TestResults" `
-                  --logger "console;verbosity=minimal"
+                  --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath $testLog
               } else {
-                # For older frameworks (e.g., netstandard, net4x, net3x, etc.), run tests without coverage
                 dotnet test $testProj.FullName `
                   --configuration Release `
                   --framework $fw `
-                  --no-build `
-                  --no-restore `
-                  --results-directory "./TestResults" `
-                  --logger "console;verbosity=minimal"
+                  --no-build --no-restore `
+                  --logger "console;verbosity=normal" 2>&1 | Tee-Object -FilePath $testLog
               }
-              
+
               if ($LASTEXITCODE -ne 0) {
-                if ($fw) {
-                  Write-Error "❌ Tests failed for $fw in $($testProj.Name)"
-                } else {
-                  Write-Error "❌ Tests failed in $($testProj.Name)"
-                }
-                exit $LASTEXITCODE
+                Write-Error "Tests failed for $fw in $($testProj.Name)"
+                exit 1
+              }
+              $testOutput = Get-Content $testLog -Raw
+              Remove-Item $testLog -Force -ErrorAction SilentlyContinue
+              if ($testOutput -match 'No test is available' -or $testOutput -notmatch '(?i)total(?: tests)?:\s*[1-9][0-9]*') {
+                Write-Host "::error file=$($testProj.FullName)::Zero tests ran for $fw — the test adapter found nothing to execute (missing/incompatible xunit.runner.visualstudio for this TFM?). dotnet test exits 0 in this case, so this guard fails the job instead."
+                exit 1
               }
             }
             Write-Host ""
           }
-          Write-Host "✅ All framework tests passed" -ForegroundColor Green
 
-      - name: Verify coverage threshold
-        shell: pwsh
+      - name: Check for coverage files
+        id: check-coverage
         run: |
-          # Check if coverage files exist
-          $coverageFiles = Get-ChildItem -Path "TestResults" -Recurse -Filter "coverage.cobertura.xml" -ErrorAction SilentlyContinue
-          
-          if ($coverageFiles.Count -eq 0) {
-            Write-Error "❌ No coverage files found - coverage data is required to enforce the 90% threshold"
+          if (Get-ChildItem -Path TestResults -Recurse -Filter coverage.cobertura.xml -ErrorAction SilentlyContinue) {
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "has-coverage=true"
+            Write-Host "✅ Coverage files found"
+          } else {
+            # Tests ran, so no cobertura file means the collector did not run or produced nothing: a gate that
+            # cannot measure must fail, not skip (#915).
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "has-coverage=false"
+            Write-Host "::error::No coverage files found under TestResults although tests ran (looked for TestResults/**/coverage.cobertura.xml), so the coverage gate cannot be enforced. Check that every test project references coverlet.collector, that --settings coverlet.runsettings points at the file at the repository root, and that no test host crashed before the collector wrote its report."
             exit 1
           }
-          
-          dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.5.11   # pinned by hand (Dependabot cannot bump a run: step); bump deliberately
-          
+        shell: pwsh
+
+      - name: Install ReportGenerator
+        if: steps.check-coverage.outputs.has-coverage == 'true'
+        run: dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.5.11   # pinned by hand (Dependabot cannot bump a run: step); bump deliberately; keep scripts/build-pr.ps1 in step
+
+      - name: Generate coverage report
+        if: steps.check-coverage.outputs.has-coverage == 'true'
+        shell: pwsh
+        run: |
           reportgenerator `
             -reports:"TestResults/**/coverage.cobertura.xml" `
             -targetdir:"CoverageReport" `
-            -reporttypes:"TextSummary;Html"
-          
-          Write-Host "==========================================" -ForegroundColor Cyan
-          Write-Host "Coverage Summary:" -ForegroundColor Cyan
-          Write-Host "==========================================" -ForegroundColor Cyan
-          Get-Content CoverageReport/Summary.txt
+            -reporttypes:"Html;TextSummary;MarkdownSummaryGithub;CsvSummary"
+
+      - name: Enforce coverage thresholds
+        if: steps.check-coverage.outputs.has-coverage == 'true'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "CoverageReport/Summary.txt")) {
+            Write-Error "❌ Coverage report not generated!"
+            exit 1
+          }
+
+          Write-Host "Coverage Summary:"
+          Get-Content "CoverageReport/Summary.txt"
           Write-Host ""
-          
-          # Parse coverage and enforce threshold per module (matching pr.yaml)
-          $summaryContent = Get-Content CoverageReport/Summary.txt
+
           $threshold     = if ($env:CODECOV_MINIMUM) { [int]$env:CODECOV_MINIMUM } else { 90 }
           $testThreshold = if ($env:CODECOV_TEST_MINIMUM) { [int]$env:CODECOV_TEST_MINIMUM } else { 100 }
-          $failedModules = @()
-          $coverageFound = $false
+          $failedProjects = @()
+          $matchedCount   = 0
 
-          # Assembly names produced by projects under tests/ — mirrors pr.yaml.
-          # Identify test assemblies by LOCATION, never by name: shipped product
-          # packages such as Wolfgang.Etl.TestKit contain "Test" and live in src/.
+          # Set of assembly names produced by projects under tests/ — see the
+          # matching Stage 1 block. Identify test assemblies by LOCATION, never
+          # by name: shipped product packages such as Wolfgang.Etl.TestKit and
+          # Wolfgang.AuditTrail.TestKit.Xunit contain "Test" and live in src/,
+          # and matching on the name would hold product code to the test
+          # threshold.
           $testAssemblies = @()
           if (Test-Path "tests") {
             Get-ChildItem -Path "tests" -Recurse -File -Include *.csproj,*.vbproj,*.fsproj | ForEach-Object {
-              $m = [regex]::Match((Get-Content $_.FullName -Raw), '<AssemblyName>([^<]+)</AssemblyName>')
+              $raw = Get-Content $_.FullName -Raw
+              if ($raw -match '<IsTestProject>\s*false\s*</IsTestProject>') { return }
+              $m = [regex]::Match($raw, '<AssemblyName>([^<]+)</AssemblyName>')
               $testAssemblies += $(if ($m.Success) { $m.Groups[1].Value.Trim() } else { $_.BaseName })
             }
           }
+          # Test assemblies are gated in pr.yaml's Stage 1 (Linux) only, which ran for this commit when it
+          # reached main. This job has no engine for Linux containers, so
+          # Docker-only tests skip here (each naming its tracking issue) and leave their bodies uncovered; the
+          # Linux job runs them and holds every test assembly to ${testThreshold}%. Here they are reported, and
+          # src assemblies (and explicit floors) are still gated.
+          Write-Host "Test assemblies (reported here, gated at ${testThreshold}% in Stage 1): $($testAssemblies -join ', ')"
+          Write-Host ""
 
-          foreach ($line in $summaryContent) {
-            # Match lines with module names and percentages (skip Summary line).
-            # `^([^ ]+)` keeps indented per-class rows out — only assembly rows
-            # are gated, and an assembly only reaches 100% when every class does.
-            if ($line -match '^([^ ]+)\s+.*\s+(\d+(?:\.\d+)?)%$' -and $line -notmatch '^Summary') {
-              $coverageFound = $true
-              $module = $matches[1]
-              $coverage = [decimal]$matches[2]
+          foreach ($line in (Get-Content "CoverageReport/Summary.txt")) {
+            # Only consider top-level assembly rows: non-space first char,
+            # then anything, then whitespace + the final percent at EOL.
+            # Matches Stage 1's `^[^ ].*[0-9]+(\.[0-9]+)?%$` filter (which
+            # uses awk $NF for the percent — robust to extra columns like
+            # line/branch/method that ReportGenerator can emit on the same
+            # row).
+            #
+            # Bug previously here: a `.*` between the module name and the
+            # trailing `(\d+)%` was greedy and could eat all but the last
+            # digit of the percent — turning "100" into "0" and failing
+            # the gate on actually-100%-covered modules. Two changes:
+            #  - Anchor on `^(\S+)` so indented sub-class rows are skipped
+            #    (their parent assembly row carries the same number, so
+            #    nothing is lost). Stage 1 skips them too, but ONLY because
+            #    its loop uses `IFS= read -r` — a bare `read -r` strips the
+            #    indentation and defeats its `^[^ ]` anchor. Keep both in
+            #    sync if either parser changes.
+            #  - Require whitespace immediately before the final `\d+%`
+            #    (`\s(\d+...)%\s*$`). This still allows intermediate
+            #    columns between the module name and the final percent
+            #    (the `.*` consumes them), but `.*` can't terminate
+            #    mid-digit-run — the regex engine MUST place `\s` before
+            #    the digits, which forces the last %-suffixed number on
+            #    the line to be captured intact.
+            if ($line -match '^(\S+).*\s(\d+(?:\.\d+)?)%\s*$' -and $line -notmatch '^Summary') {
+              $module  = $Matches[1]
+              $percent = [int][math]::Floor([double]$Matches[2])
+              $matchedCount++
 
+              # Gating the test ASSEMBLY row at 100% is equivalent to gating
+              # every one of its classes: an assembly only reaches 100% line
+              # coverage when every class in it is at 100%.
               $isTest  = $testAssemblies -contains $module
               $applies = if ($isTest) { $testThreshold } else { $threshold }
               $kind    = if ($isTest) { "test" } else { "src" }
+              # E1.5: an explicit floor for this assembly overrides the default threshold.
+              foreach ($floor in ("$env:COVERAGE_FLOORS" -split ';')) {
+                $parts = $floor -split '=', 2
+                if ($parts.Count -eq 2 -and $parts[0].Trim() -eq $module) {
+                  $applies = [int]$parts[1]
+                  $kind    = "floor"
+                }
+              }
 
-              Write-Host "Checking $kind module: '$module' - Coverage: ${coverage}%" -ForegroundColor Cyan
+              Write-Host "Checking $kind module: '$module' - Coverage: ${percent}%"
 
-              if ($coverage -lt $applies) {
+              if ($kind -eq "test") {
+                Write-Host "  ℹ️  Reported only: test assemblies are gated in Stage 1 (Linux)"
+              } elseif ($percent -lt $applies) {
                 Write-Host "  ❌ FAIL: Below ${applies}% threshold" -ForegroundColor Red
-                $failedModules += "$module (${coverage}%, needs ${applies}%)"
+                $failedProjects += "$module (${percent}%, needs ${applies}%)"
               } else {
                 Write-Host "  ✅ PASS: Meets ${applies}% threshold" -ForegroundColor Green
               }
             }
           }
-          
-          # Ensure we found and parsed coverage data
-          if (-not $coverageFound) {
-            Write-Error "❌ Failed to parse coverage data from Summary.txt - cannot enforce threshold"
+
+          # Fail loudly when 0 modules matched — the regex is wrong or
+          # Summary.txt format changed. Silently passing the gate when we
+          # couldn't read coverage is worse than failing.
+          if ($matchedCount -eq 0) {
+            Write-Error "❌ Coverage parser matched 0 modules in Summary.txt — regex or report format is out of sync. Refusing to silently pass the gate."
             exit 1
           }
-          
-          if ($failedModules.Count -gt 0) {
+
+          if ($failedProjects.Count -gt 0) {
             Write-Host ""
             Write-Host "==========================================" -ForegroundColor Red
             Write-Host "❌ COVERAGE GATE FAILED" -ForegroundColor Red
             Write-Host "==========================================" -ForegroundColor Red
-            Write-Host "Modules below ${threshold}% coverage: $($failedModules -join ', ')" -ForegroundColor Red
+            Write-Host "Modules below their threshold: $($failedProjects -join ', ')" -ForegroundColor Red
+            Write-Host ""
+            Write-Host "src assemblies must reach ${threshold}% (test assemblies are gated in Stage 1)." -ForegroundColor Red
+            Write-Host ""
+            Write-Host "The release stops here: nothing is packed or published."
             exit 1
           }
-          
+
           Write-Host ""
           Write-Host "==========================================" -ForegroundColor Green
-          Write-Host "✅ All modules meet ${threshold}% coverage threshold" -ForegroundColor Green
+          Write-Host "✅ COVERAGE GATE PASSED" -ForegroundColor Green
           Write-Host "==========================================" -ForegroundColor Green
+          Write-Host "src assemblies meet ${threshold}% (test assemblies are gated in Stage 1)."
 
       - name: Upload coverage report
         if: always()

@@ -87,7 +87,7 @@ Runs on `pull_request` (plus `push` to `main`): the PR's own workflow file, conf
 2. **Changelog Fragment Check** and **ReSharper InspectCode** run in parallel with the test stages.
 3. **Stage 1 Linux** (coverage gate) → **Stage 2 Windows** (the SQL Server integration tests against LocalDB). There is no Stage 3: WMS builds on Windows and Linux only (E1.5). Each stage discovers the projects' target frameworks at run time, so today both test `net10.0`; the TFM ranges in the stage *names* are kept because the names are required status checks.
 4. **Security Scan (DevSkim)**; CodeQL, actionlint/zizmor, license audit and SBOM run from their own workflows.
-5. **Required checks** (ruleset): Protected Files Guard, Detect .NET Projects, Stage 1, Stage 2, DevSkim, CodeQL, gitleaks, Changelog Fragment Check. InspectCode, actionlint/zizmor, license audit and SBOM are advisory.
+5. **Required checks** (the ruleset `scripts/Setup-BranchRuleset.ps1` creates): every gate that is written to fail the PR blocks the merge: Protected Files Guard, Detect .NET Projects, Stage 1, Stage 2, ReSharper InspectCode, AOT Smoke, OpenAPI Diff, API Client Drift, DevSkim, gitleaks, Changelog Fragment Check, CodeQL, actionlint, zizmor, Semgrep, License audit, Generate SBOM, Verify SourceLink.
 
 ### Branch Protection Configuration
 Branch protection rules are configured by running the local PowerShell script `scripts/Setup-BranchRuleset.ps1`. The script prompts you to choose repository settings during setup.

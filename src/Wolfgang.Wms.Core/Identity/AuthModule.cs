@@ -222,7 +222,7 @@ public static class AuthModule
         ArgumentNullException.ThrowIfNull(body);
 
         var local = (Providers.ICredentialAuthProvider)catalog.Find(Providers.AuthProviderSettings.Local)!;   // always registered by this module
-        var result = await local.ValidateAsync(body.UserName ?? string.Empty, body.Password ?? string.Empty, http.RequestServices, cancellationToken).ConfigureAwait(false);
+        var result = await local.ValidateAsync(OrEmpty(body.UserName), OrEmpty(body.Password), http.RequestServices, cancellationToken).ConfigureAwait(false);
         return result.Outcome switch
         {
             LocalLoginOutcome.Success => TypedResults.SignIn(SessionClaims.Principal(result.User!), new AuthenticationProperties { IsPersistent = false }, CookieAuthenticationDefaults.AuthenticationScheme),
@@ -235,12 +235,20 @@ public static class AuthModule
 
 
 
+    // The request records declare their text non-nullable, but a JSON null or a missing property still arrives as null.
+    private static string OrEmpty(string? text)
+    {
+        return text ?? string.Empty;
+    }
+
+
+
     private static async Task<IResult> ChangePasswordAsync(HttpContext http, ChangePasswordRequest body, ILocalAccounts accounts, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
 
         var userId = SessionClaims.UserIdOf(http.User) ?? throw new AuthException(AuthErrorCodes.NotSignedIn, "Sign in first.");
-        var (outcome, lockedUntil) = await accounts.ChangePasswordAsync(userId, body.CurrentPassword ?? string.Empty, body.NewPassword ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        var (outcome, lockedUntil) = await accounts.ChangePasswordAsync(userId, OrEmpty(body.CurrentPassword), OrEmpty(body.NewPassword), cancellationToken).ConfigureAwait(false);
         if (outcome == PasswordChangeOutcome.LockedOut)
         {
             return ApiProblems.Problem(AuthErrorCodes.LockedOut, detail: null, lockedUntil?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty);

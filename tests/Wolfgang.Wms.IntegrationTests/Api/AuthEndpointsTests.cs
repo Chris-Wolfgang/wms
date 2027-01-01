@@ -49,6 +49,21 @@ public sealed class AuthEndpointsTests : IClassFixture<WebApplicationFactory<Pro
 
 
 
+    [Theory]
+    [InlineData("""{ "userName": null, "password": null }""")]
+    [InlineData("{}")]
+    public async Task A_sign_in_without_a_name_or_password_is_answered_like_any_other(string body)
+    {
+        using var client = _factory.CreateClient();
+
+        using var login = await client.PostAsync(new Uri("/api/v0/auth/local/login", UriKind.Relative), Json(body));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, login.StatusCode);   // no database here; never a 500
+        Assert.Equal("auth.unavailable", await CodeAsync(login));
+    }
+
+
+
     [Fact]
     public void Both_endpoints_that_check_a_password_share_the_sign_in_rate_limit()
     {

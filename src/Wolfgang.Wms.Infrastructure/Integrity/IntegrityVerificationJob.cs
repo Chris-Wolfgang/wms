@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Wolfgang.Wms.Core.Settings;
 using Wolfgang.Wms.Domain.Settings;
 using Wolfgang.Wms.Infrastructure.Database;
-using Wolfgang.Wms.Infrastructure.Identity;
 
 namespace Wolfgang.Wms.Infrastructure.Integrity;
 
@@ -104,7 +103,7 @@ public sealed partial class IntegrityVerificationJob : BackgroundService
             catch (Exception exception)
             {
                 LogRunFailed(_logger, exception);
-                interval = Wolfgang.Wms.Core.Identity.AuthSettings.IntegrityVerifyInterval.DefaultValue;
+                interval = Core.Identity.AuthSettings.IntegrityVerifyInterval.DefaultValue;
             }
 
             try
@@ -123,7 +122,7 @@ public sealed partial class IntegrityVerificationJob : BackgroundService
     private async Task<TimeSpan> IntervalAsync(CancellationToken cancellationToken)
     {
         using var scope = _scopes.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<ISettings>().GetAsync(Wolfgang.Wms.Core.Identity.AuthSettings.IntegrityVerifyInterval, SettingScopeRef.Organization, cancellationToken).ConfigureAwait(false);
+        return await scope.ServiceProvider.GetRequiredService<ISettings>().GetAsync(Core.Identity.AuthSettings.IntegrityVerifyInterval, SettingScopeRef.Organization, cancellationToken).ConfigureAwait(false);
     }
 
 

@@ -2,9 +2,7 @@
 
 using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
 using Wolfgang.Wms.Core.Modules;
 using Wolfgang.Wms.Domain.Keys;
 using Wolfgang.Wms.Domain.Settings;

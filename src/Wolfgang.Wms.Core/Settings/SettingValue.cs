@@ -55,7 +55,7 @@ public sealed record SettingValue
     /// Builds the value for <paramref name="key"/>, masking secrets.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> or <paramref name="effectiveValue"/> is null.</exception>
-    public static SettingValue Create(SettingKey key, SettingScopeRef scope, string? configuredValue, string effectiveValue, string? inheritedFrom, Domain.Settings.CascadeMode cascadeMode = Domain.Settings.CascadeMode.Value, long? rowVersion = null, string? updatedBy = null, DateTimeOffset? updatedAt = null)
+    public static SettingValue Create(SettingKey key, SettingScopeRef scope, string? configuredValue, string effectiveValue, string? inheritedFrom, CascadeMode cascadeMode = Domain.Settings.CascadeMode.Value, long? rowVersion = null, string? updatedBy = null, DateTimeOffset? updatedAt = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(effectiveValue);

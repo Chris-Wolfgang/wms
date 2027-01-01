@@ -5,7 +5,6 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -182,6 +181,7 @@ public sealed class LocalAccountsTests
         Assert.All(wrong, result => Assert.Equal(LocalLoginOutcome.InvalidCredentials, result.Outcome));
         Assert.Equal(4, counted.FailedLoginCount);
         Assert.All(right, result => Assert.Equal(LocalLoginOutcome.Success, result.Outcome));
+        Assert.All(right, result => Assert.False(result.User!.IsDisabled));
         Assert.Equal(0, reset.FailedLoginCount);
     }
 

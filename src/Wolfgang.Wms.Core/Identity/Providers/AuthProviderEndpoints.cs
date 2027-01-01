@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Wolfgang.Wms.Core.Api;
 using Wolfgang.Wms.Core.Authorization;
 using Wolfgang.Wms.Core.Http;
 using Wolfgang.Wms.Domain.Keys;
@@ -60,7 +59,7 @@ public static class AuthProviderEndpoints
             .DisableResponseCompression()
             .WithName("CheckAuthProvider")
             .WithSummary("Runs a provider's health check (discovery for OIDC); 404 for an unknown provider.")
-            .Produces<AuthProviderHealth>(StatusCodes.Status200OK);
+            .Produces<AuthProviderHealth>();
     }
 
 

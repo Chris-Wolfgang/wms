@@ -35,7 +35,7 @@ public static class SettingCodecs
         ArgumentNullException.ThrowIfNull(serialize);
         ArgumentNullException.ThrowIfNull(deserialize);
 
-        return new SettingCodec<T>(SettingKind.Json, serialize, (string text, [MaybeNullWhen(false)] out T value) =>
+        return new SettingCodec<T>(SettingKind.Json, serialize, (text, [MaybeNullWhen(false)] out value) =>
         {
             try
             {
@@ -78,30 +78,38 @@ public static class SettingCodecs
 
         if (typeof(T) == typeof(bool))
         {
-            return As<T, bool>(new SettingCodec<bool>(SettingKind.Boolean, v => v ? "true" : "false", (string t, out bool v) => bool.TryParse(t, out v)));
+            return As<T, bool>(new SettingCodec<bool>(SettingKind.Boolean, v => v ? "true" : "false", (t, out v) => bool.TryParse(t, out v)));
         }
 
         if (typeof(T) == typeof(int))
         {
-            return As<T, int>(new SettingCodec<int>(SettingKind.Integer, v => v.ToString(CultureInfo.InvariantCulture), (string t, out int v) => int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)));
+            return As<T, int>(new SettingCodec<int>(SettingKind.Integer, v => v.ToString(CultureInfo.InvariantCulture), (t, out v) => int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)));
         }
 
         if (typeof(T) == typeof(long))
         {
-            return As<T, long>(new SettingCodec<long>(SettingKind.Integer, v => v.ToString(CultureInfo.InvariantCulture), (string t, out long v) => long.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)));
+            return As<T, long>(new SettingCodec<long>(SettingKind.Integer, v => v.ToString(CultureInfo.InvariantCulture), (t, out v) => long.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)));
         }
 
         if (typeof(T) == typeof(decimal))
         {
-            return As<T, decimal>(new SettingCodec<decimal>(SettingKind.Number, v => v.ToString(CultureInfo.InvariantCulture), (string t, out decimal v) => decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v)));
+            return As<T, decimal>(new SettingCodec<decimal>(SettingKind.Number, v => v.ToString(CultureInfo.InvariantCulture), (t, out v) => decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v)));
         }
 
         if (typeof(T) == typeof(double))
         {
-            return As<T, double>(new SettingCodec<double>(SettingKind.Number, v => v.ToString("R", CultureInfo.InvariantCulture), (string t, out double v) => double.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out v) && double.IsFinite(v)));
+            return As<T, double>(new SettingCodec<double>(SettingKind.Number, v => v.ToString("R", CultureInfo.InvariantCulture), (t, out v) => double.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out v) && double.IsFinite(v)));
         }
 
         return CreateTextual<T>();
+    }
+
+
+
+    // A caller without nullable annotations can still format a null string.
+    private static string TextOrEmpty(string? text)
+    {
+        return text ?? string.Empty;
     }
 
 
@@ -110,22 +118,22 @@ public static class SettingCodecs
     {
         if (typeof(T) == typeof(string))
         {
-            return As<T, string>(new SettingCodec<string>(SettingKind.String, v => v ?? string.Empty, (string t, [MaybeNullWhen(false)] out string v) => { v = t; return true; }));
+            return As<T, string>(new SettingCodec<string>(SettingKind.String, TextOrEmpty, (t, [MaybeNullWhen(false)] out v) => { v = t; return true; }));
         }
 
         if (typeof(T) == typeof(TimeSpan))
         {
-            return As<T, TimeSpan>(new SettingCodec<TimeSpan>(SettingKind.Duration, v => v.ToString("c", CultureInfo.InvariantCulture), (string t, out TimeSpan v) => TimeSpan.TryParseExact(t, "c", CultureInfo.InvariantCulture, out v)));
+            return As<T, TimeSpan>(new SettingCodec<TimeSpan>(SettingKind.Duration, v => v.ToString("c", CultureInfo.InvariantCulture), (t, out v) => TimeSpan.TryParseExact(t, "c", CultureInfo.InvariantCulture, out v)));
         }
 
         if (typeof(T) == typeof(DateTimeOffset))
         {
-            return As<T, DateTimeOffset>(new SettingCodec<DateTimeOffset>(SettingKind.Timestamp, v => v.ToString("O", CultureInfo.InvariantCulture), (string t, out DateTimeOffset v) => DateTimeOffset.TryParseExact(t, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out v)));
+            return As<T, DateTimeOffset>(new SettingCodec<DateTimeOffset>(SettingKind.Timestamp, v => v.ToString("O", CultureInfo.InvariantCulture), (t, out v) => DateTimeOffset.TryParseExact(t, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out v)));
         }
 
         if (typeof(T) == typeof(SecretText))
         {
-            return As<T, SecretText>(new SettingCodec<SecretText>(SettingKind.Secret, v => v.Value, (string t, out SecretText v) => { v = new SecretText(t); return true; }));
+            return As<T, SecretText>(new SettingCodec<SecretText>(SettingKind.Secret, v => v.Value, (t, out v) => { v = new SecretText(t); return true; }));
         }
 
         return null;

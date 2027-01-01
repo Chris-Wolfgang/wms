@@ -45,6 +45,7 @@ public sealed class ConsoleUsesApiOnlyTests
             .ToList();
 
         var offending = consoleProjects
+            .Concat(RepositoryFiles.SharedBuildFiles())
             .SelectMany(p => ConsoleViolationsIn(RepositoryFiles.LoadProject(p)).Select(v => $"{p}: {v}"))
             .ToList();
 

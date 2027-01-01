@@ -35,6 +35,22 @@ public sealed class ClientIsolationTests
 
 
     [Fact]
+    public void Packages_every_project_gets_stay_out_of_the_published_client()
+    {
+        var shared = RepositoryFiles.SharedBuildFiles().Select(RepositoryFiles.LoadProject).ToList();
+
+        Assert.NotEmpty(shared.SelectMany(Packages));
+        Assert.Empty(shared.SelectMany(PackagesThatFlowToConsumers));
+        Assert.Equal
+        (
+            ["Leaks"],
+            PackagesThatFlowToConsumers(XDocument.Parse("""<Project><ItemGroup><PackageReference Include="Tool" PrivateAssets="All" /><PackageReference Include="Other"><PrivateAssets>all</PrivateAssets></PackageReference><PackageReference Include="Leaks" /></ItemGroup></Project>"""))
+        );
+    }
+
+
+
+    [Fact]
     public void The_boundary_check_flags_a_project_reference_and_a_non_Kiota_package()
     {
         var project = XDocument.Parse
@@ -153,6 +169,18 @@ public sealed class ClientIsolationTests
             .Where(id => !id.StartsWith("Microsoft.Kiota.", StringComparison.Ordinal))
             .Select(id => "package: " + id);
         return projects.Concat(packages).ToList();
+    }
+
+
+
+    // Without PrivateAssets="all" a package becomes a dependency of the published one.
+    private static List<string> PackagesThatFlowToConsumers(XDocument project)
+    {
+        return project.Descendants()
+            .Where(e => string.Equals(e.Name.LocalName, "PackageReference", StringComparison.Ordinal)
+                && !string.Equals((string?)e.Attribute("PrivateAssets") ?? e.Elements().FirstOrDefault(c => string.Equals(c.Name.LocalName, "PrivateAssets", StringComparison.Ordinal))?.Value, "all", StringComparison.OrdinalIgnoreCase))
+            .Select(e => (string?)e.Attribute("Include") ?? string.Empty)
+            .ToList();
     }
 
 

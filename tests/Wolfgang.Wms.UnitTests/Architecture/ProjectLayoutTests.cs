@@ -42,6 +42,7 @@ public sealed class ProjectLayoutTests
         var project = LoadProject("src/Wolfgang.Wms.Domain/Wolfgang.Wms.Domain.csproj");
 
         Assert.Empty(ForbiddenReferencesIn(project));
+        Assert.All(RepositoryFiles.SharedBuildFiles(), file => Assert.Empty(ForbiddenReferencesIn(LoadProject(file))));
     }
 
 

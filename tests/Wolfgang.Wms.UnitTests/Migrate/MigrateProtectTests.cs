@@ -27,7 +27,7 @@ public sealed class MigrateProtectTests
             Assert.Equal(MigrateProgram.ExitOk, exit);
             Assert.StartsWith("enc:v1:", encrypted, StringComparison.Ordinal);
             Assert.DoesNotContain("hunter2", encrypted, StringComparison.Ordinal);
-            Assert.Equal("Host=db;Password=hunter2", Wolfgang.Wms.Infrastructure.Secrets.KeyRing.CreateProtector(ring).Unprotect(encrypted));
+            Assert.Equal("Host=db;Password=hunter2", Infrastructure.Secrets.KeyRing.CreateProtector(ring).Unprotect(encrypted));
             Assert.Equal(MigrateProgram.ExitOk, byConfiguration);
             Assert.Equal(string.Empty, error.ToString());
         }

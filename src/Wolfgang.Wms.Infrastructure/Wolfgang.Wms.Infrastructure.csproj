@@ -7,7 +7,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
     <!-- E6.4: one audit store for every audited table (Chris-Wolfgang library; Model 1, AuditingDbContext). -->
-    <PackageReference Include="Wolfgang.AuditTrail.EntityFrameworkCore" Version="0.6.0" />
+    <PackageReference Include="Wolfgang.AuditTrail.EntityFrameworkCore" Version="0.7.0" />
     <!-- E8.6: the Data Protection key ring in the database (wms.data_protection_key) so instances share one ring. -->
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
     <!-- Security pins for transitive packages: Microsoft.Data.SqlClient brings System.Security.Cryptography.Pkcs 9.0.11

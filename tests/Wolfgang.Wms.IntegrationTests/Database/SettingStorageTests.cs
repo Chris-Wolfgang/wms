@@ -67,8 +67,11 @@ public sealed class SettingStorageTests
         var delta = await SyncQueries.DeltaAsync(context.Settings, 0, 10, s => s.ScopeId, CancellationToken.None);
 
         Assert.Equal(1, live);
-        Assert.Single(manifest);
+        var entry = Assert.Single(manifest);
+        Assert.Equal((organisation.Id, organisation.RowVersion), (entry.Id, entry.RowVersion));
         Assert.Equal([0, 1], delta.Items.Order());
+        Assert.False(delta.HasMore);
+        Assert.InRange(delta.NextSince, 0, toDelete.RowVersion);   // never past the last version read
     }
 
 

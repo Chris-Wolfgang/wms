@@ -139,6 +139,7 @@ public sealed class IntegrityTests
             await TamperAsync(first.Services, "UPDATE core.\"user\" SET password_hash = display_name WHERE id = " + bob);
             var result = await first.Services.GetRequiredService<IntegrityVerificationJob>().RunOnceAsync(CancellationToken.None);
             Assert.Equal(3, result.Failed);
+            Assert.InRange(result.RanAt, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow);
             Assert.Same(result, first.Services.GetRequiredService<IntegrityVerificationJob>().LastResult);
 
             await TamperAsync(first.Services, "UPDATE core.\"user\" SET is_local_admin = 'false' WHERE id = " + bob);

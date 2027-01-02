@@ -44,8 +44,11 @@
     <File Path=".github/workflows/build-all-versions.yaml" />
     <File Path=".github/workflows/codeql.yaml" />
     <File Path=".github/workflows/docfx.yaml" />
+    <File Path=".github/workflows/docs-check.yaml" />
+    <File Path=".github/workflows/hygiene.yaml" />
     <File Path=".github/workflows/license-audit.yaml" />
     <File Path=".github/workflows/pr.yaml" />
+    <File Path=".github/workflows/protected-files.yaml" />
     <File Path=".github/workflows/release.yaml" />
     <File Path=".github/workflows/sbom.yaml" />
     <File Path=".github/workflows/scorecard.yaml" />
@@ -70,17 +73,22 @@
     <File Path="scripts/audit-repos.ps1" />
     <File Path="scripts/build-pr.ps1" />
     <File Path="scripts/changelog.ps1" />
+    <File Path="scripts/Check-Migrations.ps1" />
+    <File Path="scripts/Create-PlanIssues.ps1" />
     <File Path="scripts/Fix-BranchRuleset.ps1" />
     <File Path="scripts/format.ps1" />
+    <File Path="scripts/Generate-ThirdPartyNotices.ps1" />
+    <File Path="scripts/hygiene.ps1" />
     <File Path="scripts/pin-actions.ps1" />
+    <File Path="scripts/report-failure.ps1" />
     <File Path="scripts/restack.ps1" />
     <File Path="scripts/security-alerts.ps1" />
     <File Path="scripts/Setup-BranchRuleset.ps1" />
     <File Path="scripts/Setup-GitHubPages.ps1" />
     <File Path="scripts/Setup-Labels.ps1" />
     <File Path="scripts/Setup-Maintenance.ps1" />
-    <File Path="scripts/setup.ps1" />
     <File Path="scripts/tfm-parity.ps1" />
+    <File Path="scripts/Update-ApiClient.ps1" />
     <File Path="scripts/upgrade.ps1" />
     <File Path="scripts/Validate-DocsDeploy.ps1" />
   </Folder>

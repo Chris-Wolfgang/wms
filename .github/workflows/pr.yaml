@@ -292,11 +292,16 @@ jobs:
           elif [ ! -f "$base" ]; then state=new
           elif ! cmp -s "$base" "$revision"; then state=changed
           fi
+          # The BASE branch's list decides: the PR's own copy could drop the version it breaks.
           frozen=false
-          if [ -f pr/docs/api/frozen.txt ] && grep -Eq "^\s*$DOCUMENT\s*$" pr/docs/api/frozen.txt; then frozen=true; fi
+          if [ -f base/docs/api/frozen.txt ] && grep -Eq "^\s*$DOCUMENT\s*$" base/docs/api/frozen.txt; then frozen=true; fi
           echo "state=$state" >> "$GITHUB_OUTPUT"
           echo "frozen=$frozen" >> "$GITHUB_OUTPUT"
           echo "$DOCUMENT: $state (frozen: $frozen)"
+          if [ "$frozen" = true ] && [ "$state" = absent ]; then
+            echo "::error::docs/api/openapi-$DOCUMENT.json is the contract of a frozen version and this PR has no copy of it. Removing a frozen version is a product major: take it out of docs/api/frozen.txt first, in a PR of its own."
+            exit 1
+          fi
 
       - name: Install oasdiff
         # After the classification, and only for a changed document, so a download or checksum failure

@@ -61,10 +61,9 @@ You can contribute in several ways:
    - **actionlint** and **zizmor** (`actions-audit.yaml`) on the workflow files themselves.
    - License audit and SBOM generation for the dependency closure (`license-audit.yaml`, `sbom.yaml`).
 
-   The branch ruleset **requires** Detect .NET Projects, the two test stages, DevSkim, CodeQL,
-   gitleaks and the Changelog Fragment Check to pass before merging. InspectCode, actionlint/zizmor,
-   the license audit and the SBOM are advisory — they annotate the PR and the Security tab but do
-   not block the merge on their own. If a check fails, read its log, fix, and push.
+   Every check that can fail a PR is a required check: the merge is blocked until it passes. The list
+   is in [scripts/Setup-BranchRuleset.ps1](scripts/Setup-BranchRuleset.ps1), which creates the branch
+   ruleset. If a check fails, read its log, fix, and push.
    `pwsh ./scripts/build-pr.ps1` reproduces the Windows stage locally (see *Build and Test* below).
 
 8. **Add a changelog fragment** if the PR changes anything under `src/`:

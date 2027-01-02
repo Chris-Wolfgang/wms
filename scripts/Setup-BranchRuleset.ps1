@@ -210,7 +210,7 @@ $rulesetConfig = @{
             type = "required_status_checks"
             parameters = @{
                 strict_required_status_checks_policy = $true
-                # IMPORTANT: Workflows providing these required checks (specifically .github/workflows/pr.yaml)
+                # IMPORTANT: Workflows providing these required checks (the files named in the list below)
                 # must NOT have path filters (paths/paths-ignore). If a workflow is path-filtered
                 # and doesn't run for a PR, GitHub will treat the required check as missing and
                 # block the merge. All required status checks must run on every PR.
@@ -327,12 +327,9 @@ try {
             Write-Host "   ✅ No approvals required (single-developer mode)" -ForegroundColor Gray
         }
         Write-Host "   ✅ Required status checks (must pass before merging):" -ForegroundColor Gray
-        Write-Host "      - Detect .NET Projects" -ForegroundColor DarkGray
-        Write-Host "      - Stage 1: Linux Tests (.NET 5.0-10.0) + Coverage Gate" -ForegroundColor DarkGray
-        Write-Host "      - Stage 2: Windows Tests (.NET 5.0-10.0, Framework 4.6.2-4.8.1)" -ForegroundColor DarkGray
-        Write-Host "      - Security Scan (DevSkim)" -ForegroundColor DarkGray
-        Write-Host "      - Security Scan (CodeQL) (csharp)" -ForegroundColor DarkGray
-        Write-Host "      - Secrets Scan (gitleaks)" -ForegroundColor DarkGray
+        foreach ($check in ($rulesetConfig.rules | Where-Object { $_.type -eq "required_status_checks" }).parameters.required_status_checks) {
+            Write-Host "      - $($check.context)" -ForegroundColor DarkGray
+        }
         Write-Host "   ✅ Branches must be up to date before merging" -ForegroundColor Gray
         Write-Host "   ✅ Conversation resolution required before merging" -ForegroundColor Gray
         Write-Host "   ✅ Stale reviews dismissed when new commits are pushed" -ForegroundColor Gray

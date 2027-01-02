@@ -45,7 +45,7 @@
 [CmdletBinding()]
 param(
     [Parameter()]
-    [string]$Repository = "{{GITHUB_OWNER}}/{{REPO_NAME}}",
+    [string]$Repository = "",
 
     [Parameter()]
     [Alias("y")]
@@ -86,18 +86,14 @@ if ($Repository) {
 }
 
 # Determine repository
-if ($Repository -eq "{{GITHUB_OWNER}}/{{REPO_NAME}}" -or -not $Repository) {
+if (-not $Repository) {
     Write-Host "Detecting current repository..." -ForegroundColor Cyan
     try {
         $repoInfo = gh repo view --json nameWithOwner | ConvertFrom-Json
         $Repository = $repoInfo.nameWithOwner
         Write-Host "Using repository: $Repository" -ForegroundColor Green
     } catch {
-        if ($Repository -eq "{{GITHUB_OWNER}}/{{REPO_NAME}}") {
-            Write-Error "Could not detect repository. Please run the setup script first to replace placeholders, or specify -Repository parameter."
-        } else {
-            Write-Error "Could not detect repository. Please run from within a git repository or specify -Repository parameter."
-        }
+        Write-Error "Could not detect repository. Please run from within a git repository or specify -Repository parameter."
         exit 1
     }
 } else {
@@ -315,9 +311,25 @@ Write-Host ""
 & $setupScript -Repository $Repository -RequireLinearHistory:$RequireLinearHistory
 $setupExit = $LASTEXITCODE
 
-if ($setupExit -ne 0) {
+# An exit code of 0 is not proof: ask $Repository itself for an active ruleset of that name other than the old one
+# before the old one goes.
+$replacement = $null
+if ($setupExit -eq 0 -and $oldRuleset) {
+    $current = gh api -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "/repos/$Repository/rulesets?per_page=100" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $replacement = ($current | ConvertFrom-Json) |
+            Where-Object { $_.name -eq $oldName -and $_.id -ne $oldRuleset.id -and $_.enforcement -eq "active" } |
+            Select-Object -First 1
+    }
+}
+
+if ($setupExit -ne 0 -or ($oldRuleset -and -not $replacement)) {
     Write-Host ""
-    Write-Host "Setup-BranchRuleset.ps1 failed (exit $setupExit)." -ForegroundColor Red
+    if ($setupExit -ne 0) {
+        Write-Host "Setup-BranchRuleset.ps1 failed (exit $setupExit)." -ForegroundColor Red
+    } else {
+        Write-Host "Setup-BranchRuleset.ps1 reported success, but $Repository has no new active '$oldName' ruleset. The old one is kept." -ForegroundColor Red
+    }
     if ($oldRuleset) {
         # Step 3 (failure path): put the old ruleset back under its original name.
         # It was never disabled, so main stayed protected throughout.

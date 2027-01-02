@@ -52,7 +52,7 @@
 [CmdletBinding()]
 param(
     [Parameter()]
-    [string]$Repository = "Chris-Wolfgang/wms",
+    [string]$Repository = "",
     
     [Parameter()]
     [string]$BranchName = "main",
@@ -84,19 +84,14 @@ try {
 }
 
 # Determine repository
-if ($Repository -eq "Chris-Wolfgang/wms" -or -not $Repository) {
-    # Placeholders not replaced or no repository specified - auto-detect
+if (-not $Repository) {
     Write-Host "🔍 Detecting current repository..." -ForegroundColor Cyan
     try {
         $repoInfo = gh repo view --json nameWithOwner | ConvertFrom-Json
         $Repository = $repoInfo.nameWithOwner
         Write-Host "✅ Using repository: $Repository" -ForegroundColor Green
     } catch {
-        if ($Repository -eq "Chris-Wolfgang/wms") {
-            Write-Error "❌ Could not detect repository. Please run the setup script (pwsh ./scripts/setup.ps1) first to replace placeholders, or specify -Repository parameter."
-        } else {
-            Write-Error "❌ Could not detect repository. Please run from within a git repository or specify -Repository parameter."
-        }
+        Write-Error "❌ Could not detect repository. Please run from within a git repository or specify -Repository parameter."
         exit 1
     }
 } else {

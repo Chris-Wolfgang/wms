@@ -9,7 +9,8 @@
 # build props, coverage config, the gitleaks config and ignore list, the mutation-test
 # floor, the CI tool manifest, the hash-pinned scanner requirements, the license-audit
 # policy and the CI scripts pr.yaml and license-audit.yaml run (in this repository that
-# includes scripts/Check-Migrations.ps1, the EF migrations check Stage 1 runs).
+# includes scripts/Check-Migrations.ps1, the EF migrations check Stage 1 runs), and
+# global.json (the SDK).
 # Because pr.yaml runs on the PR's own copies of those files, a mixed PR would otherwise
 # be able to weaken a gate and pass it in the same change.
 name: Protected Files
@@ -32,9 +33,8 @@ jobs:
   guard:
     name: "Protected Files Guard"
     runs-on: ubuntu-latest
-    # Dependabot's bumps to protected files (e.g. Directory.Build.props) are legitimate;
-    # its identity is GitHub-controlled and not spoofable.
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    # Runs for Dependabot's PRs too: the PR's author says nothing about who pushed to its
+    # branch afterwards, and a skipped required check counts as passed.
     timeout-minutes: 5
     steps:
       - name: Classify the PR's changed files
@@ -42,9 +42,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         shell: bash
         run: |
           set -euo pipefail
+          # Dependabot's bumps to protected files (e.g. Directory.Build.props next to a csproj) are
+          # legitimate, as long as every commit is its own: written by Dependabot, committed by GitHub
+          # (web-flow) and signed by it. An author name alone can be set by anyone who can push.
+          if [ "$PR_AUTHOR" = 'dependabot[bot]' ]; then
+            if ! foreign=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits" --jq '.[] | select((.author.login == "dependabot[bot]" and .committer.login == "web-flow" and .commit.verification.verified) | not) | .sha'); then
+              echo "::error::Could not list this PR's commits - refusing to classify the change."
+              exit 1
+            fi
+            if [ -z "$foreign" ]; then
+              echo "✅ Every commit is Dependabot's own."
+              exit 0
+            fi
+            echo "::notice::This Dependabot PR has commits that are not Dependabot's; it is classified like any other PR. '@dependabot recreate' removes them."
+          fi
           # Every file the PR adds, modifies, renames, copies or deletes — the API's view of
           # the PR diff against its merge base, so a PR that is merely behind main is not
           # blamed for files main changed since it branched.
@@ -84,7 +99,7 @@ jobs:
             # resolve those paths case-insensitively, so the renamed file is still the one
             # MSBuild imports.
             lower=$(printf '%s' "$file" | tr '[:upper:]' '[:lower:]')
-            case "$lower" in              .editorconfig|directory.build.props|directory.build.targets|bannedsymbols.txt|coverlet.runsettings|.config/dotnet-tools.json|.gitleaks.toml|.gitleaksignore|stryker-config.json|scripts/changelog.ps1|scripts/tfm-parity.ps1|scripts/build-pr.ps1|scripts/third-party-notices.ps1|scripts/check-migrations.ps1) protected+=("$file") ;;
+            case "$lower" in              .editorconfig|directory.build.props|directory.build.targets|bannedsymbols.txt|coverlet.runsettings|.config/dotnet-tools.json|.gitleaks.toml|.gitleaksignore|stryker-config.json|scripts/changelog.ps1|scripts/tfm-parity.ps1|scripts/build-pr.ps1|scripts/third-party-notices.ps1|scripts/check-migrations.ps1|global.json) protected+=("$file") ;;
               # MSBuild imports Directory.Build.props/.targets by DIRECTORY, so a nested copy
               # (src/Directory.Build.props and friends) shapes the build exactly as the root one
               # does. Matching only the root names let a mixed PR change one of those unnoticed.
